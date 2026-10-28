@@ -1,0 +1,7 @@
+.venv/
+.env
+**/.env
+tmp/
+data/processed/
+__pycache__/
+*.pyc
