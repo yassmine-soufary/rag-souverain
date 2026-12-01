@@ -1,3 +1,4 @@
+
 import os
 from pathlib import Path
 
@@ -5,13 +6,20 @@ from dotenv import load_dotenv
 from minio import Minio
 
 ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(ROOT / "infrastructure" / "docker" / ".env")
+
+load_dotenv(
+    ROOT / "infrastructure" / "docker" / ".env",
+    override=True
+)
+
+# Convertir les $$ du fichier .env en $ pour Python
+password = os.environ["MINIO_ROOT_PASSWORD"].replace("$$", "$")
 
 client = Minio(
-    "localhost:9000",
+    os.getenv("MINIO_ENDPOINT", "localhost:9000"),
     access_key=os.environ["MINIO_ROOT_USER"],
-    secret_key=os.environ["MINIO_ROOT_PASSWORD"],
-    secure=False,
+    secret_key=password,
+    secure=False
 )
 
 BUCKET = "documents"

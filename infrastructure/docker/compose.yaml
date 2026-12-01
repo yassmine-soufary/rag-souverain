@@ -1,5 +1,6 @@
 
 services:
+  # Stockage des documents
   minio:
     image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: rag-minio
@@ -12,6 +13,22 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     volumes:
       - minio_data:/data
+    restart: unless-stopped
+
+  # Ingestion automatique des documents
+  ingestion:
+    build:
+      context: ../../ingestion
+      dockerfile: Dockerfile
+    container_name: rag-ingestion
+    depends_on:
+      - minio
+    environment:
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ../../data/processed:/app/data/processed
     restart: unless-stopped
 
 volumes:
