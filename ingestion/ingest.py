@@ -64,7 +64,12 @@ def ingest_documents():
         pages = extract_document(local_path, extension)
 
         # Découper le texte en chunks
-        chunks = chunk_pages(pages)
+        chunks = chunk_pages(
+            pages,
+            chunk_size=800,
+            overlap=100,
+            document_id=filename
+        )
 
         # Ajouter les métadonnées
         for chunk in chunks:
