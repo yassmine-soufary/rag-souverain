@@ -1,39 +1,24 @@
-
+import os
 import time
-from minio_client import list_documents
-from ingest import ingest_documents
+from incremental_ingest import sync_documents
 
-CHECK_INTERVAL = 30  # secondes
+CHECK_INTERVAL = int(os.getenv('INGEST_CHECK_INTERVAL', '30'))
+if CHECK_INTERVAL <= 0:
+    raise ValueError('Intervalle invalide')
 
 
 def watch_documents():
-    print("Surveillance automatique de MinIO démarrée...")
-    print("Appuyez sur Ctrl+C pour arrêter.")
-
-    previous_documents = None
-
+    print('Surveillance incrementale de MinIO demarree...')
     try:
         while True:
-            current_documents = set(list_documents())
-
-            if previous_documents is None:
-                print("Première ingestion...")
-                ingest_documents()
-
-            elif current_documents != previous_documents:
-                print("\nChangement détecté dans MinIO !")
-                ingest_documents()
-
-            else:
-                print("Aucun changement détecté.")
-
-            previous_documents = current_documents
-
+            try:
+                sync_documents()
+            except Exception as exc:
+                print('[RETRY]', type(exc).__name__, str(exc))
             time.sleep(CHECK_INTERVAL)
-
     except KeyboardInterrupt:
-        print("\nSurveillance arrêtée.")
+        print('Surveillance arretee.')
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     watch_documents()

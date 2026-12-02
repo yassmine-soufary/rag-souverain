@@ -1,10 +1,10 @@
-
 import json
 import os
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from datetime import datetime
+from uuid import UUID
 
 from minio_client import (
     list_documents,
@@ -73,6 +73,14 @@ def validate_metadata(metadata):
     if not filename or any(
         c in filename for c in ("/", "\\", "\x00")
     ):
+        return False
+
+    try:
+        prefix, original = metadata["document_id"].split("_", 1)
+        UUID(prefix)
+        if original != filename:
+            return False
+    except (ValueError, TypeError, AttributeError):
         return False
 
     # Verifier la date UTC
@@ -191,158 +199,39 @@ def save_chunks_atomic(chunks):
     )
 
 
-def ingest_documents():
-
-    documents = list_documents()
-
-    print("Documents trouves dans MinIO :", len(documents))
-
-    all_chunks = []
-
-    processed_documents = 0
-    skipped_documents = 0
-
-    total_before = 0
-    total_after = 0
+def process_document(storage_key, metadata):
+    """Traiter un seul document valide sans modifier le fichier JSON."""
+    if not validate_metadata(metadata):
+        raise ValueError("Metadonnees invalides")
+    if metadata["storage_key"] != storage_key:
+        raise ValueError("Storage key incoherente")
+    extension = Path(metadata["filename"]).suffix.lower()
+    if extension not in SUPPORTED_EXTENSIONS:
+        raise ValueError("Format non supporte")
 
     with TemporaryDirectory() as directory:
-
-        for storage_key in documents:
-
-            print(f"\nTraitement : {storage_key}")
-
-            # 1. Recuperer les metadonnees MinIO
-            metadata = get_document_metadata(storage_key)
-
-            # 2. Verifier les metadonnees
-            if not validate_metadata(metadata):
-
-                print(
-                    "[SKIP] Metadonnees absentes "
-                    "ou invalides"
-                )
-
-                skipped_documents += 1
-                continue
-
-            filename = metadata["filename"]
-            extension = Path(filename).suffix.lower()
-
-            if extension not in SUPPORTED_EXTENSIONS:
-
-                print("[SKIP] Format non supporte")
-
-                skipped_documents += 1
-                continue
-
-            print("Document ID :", metadata["document_id"])
-            print("Proprietaire :", metadata["owner_id"])
-            print("Collection :", metadata["collection"])
-
-            # 3. Telecharger dans un dossier temporaire
-            file_path = Path(directory) / (
-                f"document_{processed_documents}{extension}"
-            )
-
-            download_document(
-                storage_key,
-                str(file_path)
-            )
-
-            # 4. Extraction structuree
-            pages = extract_document(str(file_path))
-
-            print("Pages / sections :", len(pages))
-
-            # 5. Advanced Chunking
-            chunks = chunk_pages(
-                pages,
-                chunk_size=CHUNK_SIZE,
-                overlap=OVERLAP,
-                document_id=metadata["document_id"]
-            )
-
-            before = len(chunks)
-
-            # 6. Optimisation des fragments
-            chunks = optimize_chunks(
-                chunks,
-                chunk_size=CHUNK_SIZE,
-                min_size=MIN_CHUNK_SIZE
-            )
-
-            after = len(chunks)
-
-            # 7. Enrichissement des chunks
-            for chunk in chunks:
-
-                chunk = enrich_chunk(
-                    chunk,
-                    metadata
-                )
-
-                all_chunks.append(chunk)
-
-            processed_documents += 1
-
-            total_before += before
-            total_after += after
-
-            print("Chunks avant optimisation :", before)
-            print("Chunks apres optimisation :", after)
-            print("Fragments fusionnes :", before - after)
-
-    # 8. Verifier l'unicite des identifiants
-    chunk_ids = [
-        chunk["chunk_id"]
-        for chunk in all_chunks
-    ]
-
-    if len(chunk_ids) != len(set(chunk_ids)):
-
-        raise ValueError(
-            "Identifiants de chunks dupliques"
+        file_path = Path(directory) / ("document" + extension)
+        download_document(storage_key, str(file_path))
+        pages = extract_document(str(file_path))
+        chunks = chunk_pages(
+            pages, chunk_size=CHUNK_SIZE, overlap=OVERLAP,
+            document_id=metadata["document_id"]
         )
+        before = len(chunks)
+        chunks = optimize_chunks(
+            chunks, chunk_size=CHUNK_SIZE, min_size=MIN_CHUNK_SIZE
+        )
+        chunks = [enrich_chunk(c, metadata) for c in chunks]
+        print("Chunks avant optimisation :", before)
+        print("Chunks apres optimisation :", len(chunks))
+        return chunks
 
-    # 9. Generer le JSON final
-    save_chunks_atomic(all_chunks)
 
-    print("\n========== RESUME ==========")
-
-    print("Objets MinIO :", len(documents))
-
-    print(
-        "Documents traites :",
-        processed_documents
-    )
-
-    print(
-        "Documents ignores :",
-        skipped_documents
-    )
-
-    print(
-        "Chunks avant optimisation :",
-        total_before
-    )
-
-    print(
-        "Chunks apres optimisation :",
-        total_after
-    )
-
-    print(
-        "Reduction totale :",
-        total_before - total_after
-    )
-
-    print("Fichier genere :", OUTPUT_FILE)
-
-    print("============================")
-
-    return all_chunks
+def ingest_documents():
+    # Point d'entree commun : meme etat pour CMD et worker.
+    from incremental_ingest import sync_documents
+    return sync_documents()
 
 
 if __name__ == "__main__":
-
     ingest_documents()
