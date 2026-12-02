@@ -2,18 +2,30 @@
 import re
 import uuid
 
+from config import (
+    CHUNK_MAX_TOKENS,
+    CHUNK_OVERLAP_TOKENS,
+    MODEL_MAX_TOKENS
+)
+
+from tokenizer_utils import (
+    count_tokens,
+    count_passage_tokens
+)
+
 
 def recursive_split(text, chunk_size):
-    """Decoupage progressif : paragraphes, phrases, mots."""
+    """Decoupage recursif selon le nombre de tokens."""
 
     text = text.strip()
 
     if not text:
         return []
 
-    if len(text) <= chunk_size:
+    if count_passage_tokens(text) <= chunk_size:
         return [text]
 
+    # Respecter la structure du document
     separators = [
         r"\n\s*\n",
         r"\n",
@@ -24,40 +36,58 @@ def recursive_split(text, chunk_size):
     for separator in separators:
 
         parts = re.split(separator, text)
-        parts = [part.strip() for part in parts if part.strip()]
+
+        parts = [
+            part.strip()
+            for part in parts
+            if part.strip()
+        ]
 
         if len(parts) > 1:
 
             result = []
 
             for part in parts:
+
                 result.extend(
                     recursive_split(part, chunk_size)
                 )
 
             return result
 
-    # Dernier recours : mot ou chaine trop longue
-    return [
-        text[i:i + chunk_size]
-        for i in range(0, len(text), chunk_size)
-    ]
+    # Dernier recours pour une chaine tres longue
+    # Couper progressivement sans depasser le budget
+
+    if len(text) <= 1:
+        raise ValueError(
+            "Budget insuffisant pour tokeniser le texte"
+        )
+
+    middle = len(text) // 2
+
+    return (
+        recursive_split(text[:middle], chunk_size)
+        + recursive_split(text[middle:], chunk_size)
+    )
 
 
 def get_overlap(text, overlap):
-    """Recuperer la fin du chunk sans couper les mots."""
+    """Recuperer la fin du chunk en respectant les tokens."""
 
-    if overlap == 0:
+    if overlap <= 0:
         return ""
 
     words = text.split()
+
     selected = []
 
     for word in reversed(words):
 
-        candidate = " ".join([word] + selected)
+        candidate = " ".join(
+            [word] + selected
+        )
 
-        if len(candidate) > overlap:
+        if count_tokens(candidate) > overlap:
             break
 
         selected.insert(0, word)
@@ -66,9 +96,10 @@ def get_overlap(text, overlap):
 
 
 def merge_parts(parts, chunk_size, overlap):
-    """Regrouper les fragments avec chevauchement."""
+    """Regrouper les fragments selon le budget E5."""
 
     chunks = []
+
     current = ""
 
     for part in parts:
@@ -77,29 +108,54 @@ def merge_parts(parts, chunk_size, overlap):
             current + "\n\n" + part
         ).strip()
 
-        if len(candidate) <= chunk_size:
+        if count_passage_tokens(candidate) <= chunk_size:
+
             current = candidate
+
             continue
 
         if current:
 
             chunks.append(current)
 
-            available = max(
-                0, chunk_size - len(part) - 2
-            )
-
             context = get_overlap(
                 current,
-                min(overlap, available)
+                overlap
             )
+
+            # Reduire le contexte si necessaire
+            # pour respecter la limite totale
+
+            while context:
+
+                candidate = (
+                    context + "\n\n" + part
+                ).strip()
+
+                if (
+                    count_passage_tokens(candidate)
+                    <= chunk_size
+                ):
+                    break
+
+                context = " ".join(
+                    context.split()[1:]
+                )
 
             current = (
                 context + "\n\n" + part
             ).strip()
 
         else:
+
             current = part
+
+        # Securite supplementaire
+        if count_passage_tokens(current) > chunk_size:
+
+            raise ValueError(
+                "Chunk depassant le budget de tokens"
+            )
 
     if current:
         chunks.append(current)
@@ -114,13 +170,16 @@ def group_by_section(page):
 
     # Compatibilite avec les anciens extracteurs
     if blocks is None:
+
         return [{
             "section": page.get("section"),
             "text": page.get("text", "")
         }]
 
     groups = []
+
     current_section = None
+
     texts = []
 
     for block in blocks:
@@ -145,9 +204,11 @@ def group_by_section(page):
             texts = []
 
         current_section = section
+
         texts.append(text)
 
     if texts:
+
         groups.append({
             "section": current_section,
             "text": "\n\n".join(texts)
@@ -156,18 +217,35 @@ def group_by_section(page):
     return groups
 
 
-def chunk_pages(pages, chunk_size=800, overlap=100,
-                document_id=None):
+def chunk_pages(
+    pages,
+    chunk_size=CHUNK_MAX_TOKENS,
+    overlap=CHUNK_OVERLAP_TOKENS,
+    document_id=None
+):
 
-    if chunk_size <= 0 or not 0 <= overlap < chunk_size:
-        raise ValueError("Parametres de chunking invalides")
+    if not (
+        count_passage_tokens("") < chunk_size
+        <= MODEL_MAX_TOKENS
+    ):
+        raise ValueError(
+            "Taille de chunk invalide"
+        )
+
+    if not 0 <= overlap < chunk_size:
+
+        raise ValueError(
+            "Overlap invalide"
+        )
 
     chunks = []
 
     for page in pages:
 
         source = page["source"]
+
         doc_id = document_id or source
+
         page_number = page["page"]
 
         groups = group_by_section(page)
@@ -187,6 +265,16 @@ def chunk_pages(pages, chunk_size=800, overlap=100,
 
             for content in contents:
 
+                token_count = count_passage_tokens(
+                    content
+                )
+
+                if token_count > chunk_size:
+
+                    raise ValueError(
+                        "Limite E5 depassee"
+                    )
+
                 chunk_index = len(chunks) + 1
 
                 unique_id = str(uuid.uuid5(
@@ -195,14 +283,25 @@ def chunk_pages(pages, chunk_size=800, overlap=100,
                 ))
 
                 chunks.append({
+
                     "chunk_id": unique_id,
+
                     "chunk_index": chunk_index,
+
                     "document_id": doc_id,
+
                     "text": content,
+
                     "source": source,
+
                     "page": page_number,
+
                     "section": group["section"],
-                    "char_count": len(content)
+
+                    "char_count": len(content),
+
+                    "token_count": token_count
+
                 })
 
     return chunks

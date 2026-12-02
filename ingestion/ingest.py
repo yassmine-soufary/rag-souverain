@@ -23,14 +23,16 @@ from tokenizer_utils import count_passage_tokens
 
 from config import (
     CHUNK_MAX_TOKENS,
+    CHUNK_OVERLAP_TOKENS,
+    CHUNK_MIN_TOKENS,
     MODEL_MAX_TOKENS
 )
 
 
-# Configuration du chunking actuel
-CHUNK_SIZE = 800
-OVERLAP = 100
-MIN_CHUNK_SIZE = 100
+# Configuration exprimee en tokens
+CHUNK_SIZE = CHUNK_MAX_TOKENS
+OVERLAP = CHUNK_OVERLAP_TOKENS
+MIN_CHUNK_SIZE = CHUNK_MIN_TOKENS
 
 ROOT = Path(__file__).resolve().parents[1]
 

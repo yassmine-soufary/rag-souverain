@@ -21,7 +21,11 @@ CHUNK_MAX_TOKENS = int(
 CHUNK_OVERLAP_TOKENS = int(
     os.getenv("CHUNK_OVERLAP_TOKENS", "48")
 )
-
+CHUNK_MIN_TOKENS = int(
+    os.getenv("CHUNK_MIN_TOKENS", "32")
+)
+if not 0 < CHUNK_MIN_TOKENS <= CHUNK_MAX_TOKENS:
+    raise ValueError("Taille minimale invalide")
 PASSAGE_PREFIX = "passage: "
 QUERY_PREFIX = "query: "
 

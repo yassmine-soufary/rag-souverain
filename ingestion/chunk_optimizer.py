@@ -1,14 +1,42 @@
 
-def optimize_chunks(chunks, chunk_size=800, min_size=100):
+from config import (
+    CHUNK_MAX_TOKENS,
+    MODEL_MAX_TOKENS
+)
 
-    if not 0 < min_size <= chunk_size:
-        raise ValueError("Parametres invalides")
+from tokenizer_utils import (
+    count_tokens,
+    count_passage_tokens
+)
+
+
+def optimize_chunks(
+    chunks,
+    chunk_size=CHUNK_MAX_TOKENS,
+    min_size=32
+):
+
+    if not 0 < min_size <= chunk_size <= MODEL_MAX_TOKENS:
+
+        raise ValueError(
+            "Parametres invalides"
+        )
 
     optimized = []
 
     for chunk in chunks:
 
         current = chunk.copy()
+
+        current["token_count"] = count_passage_tokens(
+            current["text"]
+        )
+
+        if current["token_count"] > chunk_size:
+
+            raise ValueError(
+                "Chunk initial trop long"
+            )
 
         # Conserver les references des pages
         current["pages"] = (
@@ -18,6 +46,7 @@ def optimize_chunks(chunks, chunk_size=800, min_size=100):
         )
 
         current["page_start"] = current["page"]
+
         current["page_end"] = current["page"]
 
         current["merged_from"] = [
@@ -25,7 +54,9 @@ def optimize_chunks(chunks, chunk_size=800, min_size=100):
         ]
 
         if not optimized:
+
             optimized.append(current)
+
             continue
 
         previous = optimized[-1]
@@ -43,7 +74,7 @@ def optimize_chunks(chunks, chunk_size=800, min_size=100):
             == current.get("section")
         )
 
-        # Fusion entre deux pages consecutives
+        # Verifier les pages consecutives
         consecutive_pages = (
             previous["page_end"] is not None
             and current["page_start"] is not None
@@ -51,10 +82,10 @@ def optimize_chunks(chunks, chunk_size=800, min_size=100):
             == previous["page_end"] + 1
         )
 
-        # Au moins un petit fragment
+        # Identifier les petits fragments en tokens
         small_fragment = (
-            len(previous["text"]) < min_size
-            or len(current["text"]) < min_size
+            count_tokens(previous["text"]) < min_size
+            or count_tokens(current["text"]) < min_size
         )
 
         combined_text = (
@@ -63,12 +94,16 @@ def optimize_chunks(chunks, chunk_size=800, min_size=100):
             + current["text"]
         )
 
+        combined_tokens = count_passage_tokens(
+            combined_text
+        )
+
         can_merge = (
             same_document
             and same_section
             and consecutive_pages
             and small_fragment
-            and len(combined_text) <= chunk_size
+            and combined_tokens <= chunk_size
         )
 
         if can_merge:
@@ -79,8 +114,11 @@ def optimize_chunks(chunks, chunk_size=800, min_size=100):
                 combined_text
             )
 
+            previous["token_count"] = combined_tokens
+
             previous["pages"] = sorted(set(
-                previous["pages"] + current["pages"]
+                previous["pages"]
+                + current["pages"]
             ))
 
             previous["page_end"] = current["page_end"]
@@ -90,6 +128,7 @@ def optimize_chunks(chunks, chunk_size=800, min_size=100):
             )
 
         else:
+
             optimized.append(current)
 
     return optimized
