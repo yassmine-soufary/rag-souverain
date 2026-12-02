@@ -3,3 +3,5 @@ minio
 python-dotenv
 pymupdf
 python-docx
+transformers
+sentencepiece
