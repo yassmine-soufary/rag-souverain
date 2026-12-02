@@ -3,7 +3,7 @@ from pathlib import Path
 from statistics import median
 import re
 import pymupdf
-
+from .heading_reconstructor import reconstruct_headings
 
 def normalize_text(text):
     return " ".join(text.split())
@@ -13,6 +13,14 @@ def classify_block(text, font_size, normal_size, bbox,
                    page_height, page_number, line_count):
 
     clean_text = normalize_text(text)
+    # Les commandes techniques ne sont pas des titres
+    if re.match(
+        r"^(?:[$>#]\s*)?"
+        r"(?:kubectl|docker|helm|minikube|sudo|pip|git|curl|python)\s+",
+        clean_text,
+        re.IGNORECASE
+    ):
+        return "paragraph"
 
     # Position relative dans la page
     top = bbox[1] / page_height
@@ -161,13 +169,17 @@ def extract_pdf(pdf_path):
                 "text": "\n\n".join(page_text),
                 "source": source,
                 "page": page_number,
+                "page_width": page.rect.width,
                 "page_height": page.rect.height,
                 "section": current_section,
                 "blocks": structured_blocks
             })
 
+    reconstructed = reconstruct_headings(pages)
+
     removed = clean_repeated_headers(pages)
 
+    print(f"Titres reconstruits : {reconstructed}")
     print(f"En-tetes repetitifs detectes : {removed}")
 
     return pages
