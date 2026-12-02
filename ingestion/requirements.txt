@@ -1,7 +1,8 @@
-
 minio==7.2.20
-python-dotenv
-pymupdf
-python-docx
-transformers
-sentencepiece
+python-dotenv==1.2.4
+pymupdf==2.0
+python-docx==1.2.0
+transformers==5.25.0
+sentencepiece==0.2.3
+tokenizers==0.23.3
+huggingface-hub==2.5.0
