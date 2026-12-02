@@ -1,4 +1,4 @@
-
+from .layout_cleaner import clean_repeated_headers
 from pathlib import Path
 from statistics import median
 import re
@@ -161,8 +161,13 @@ def extract_pdf(pdf_path):
                 "text": "\n\n".join(page_text),
                 "source": source,
                 "page": page_number,
+                "page_height": page.rect.height,
                 "section": current_section,
                 "blocks": structured_blocks
             })
+
+    removed = clean_repeated_headers(pages)
+
+    print(f"En-tetes repetitifs detectes : {removed}")
 
     return pages
