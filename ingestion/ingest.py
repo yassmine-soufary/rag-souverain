@@ -7,6 +7,13 @@ from extractors.pdf_extractor import extract_pdf
 from extractors.docx_extractor import extract_docx
 from extractors.txt_extractor import extract_txt
 from chunker import chunk_pages
+from chunk_optimizer import optimize_chunks
+
+
+# Parametres de chunking
+CHUNK_SIZE = 800
+OVERLAP = 100
+MIN_CHUNK_SIZE = 100
 
 
 # Dossiers de travail
@@ -32,16 +39,19 @@ def extract_document(file_path, extension):
         return extract_txt(file_path)
 
     else:
-        raise ValueError(f"Format non supporté : {extension}")
+        raise ValueError(f"Format non supporte : {extension}")
 
 
 def ingest_documents():
-    """Télécharge, extrait et découpe les documents MinIO."""
+    """Pipeline avance d'ingestion documentaire."""
 
     documents = list_documents()
     all_chunks = []
 
-    print(f"Documents trouvés dans MinIO : {len(documents)}")
+    total_before_optimization = 0
+    total_after_optimization = 0
+
+    print(f"Documents trouves dans MinIO : {len(documents)}")
 
     for filename in documents:
 
@@ -53,38 +63,56 @@ def ingest_documents():
 
         print(f"\nTraitement : {filename}")
 
-        # Chemin local du document
+        # 1. Telechargement depuis MinIO
         local_path = DOWNLOAD_DIR / filename
         local_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Télécharger depuis MinIO
         download_document(filename, str(local_path))
 
-        # Extraire le texte
+        # 2. Extraction structuree
         pages = extract_document(local_path, extension)
 
-        # Découper le texte en chunks
+        # 3. Structure-aware + Recursive Chunking
         chunks = chunk_pages(
             pages,
-            chunk_size=800,
-            overlap=100,
+            chunk_size=CHUNK_SIZE,
+            overlap=OVERLAP,
             document_id=filename
         )
 
-        # Ajouter les métadonnées
+        # 4. Nombre de chunks avant optimisation
+        before_optimization = len(chunks)
+
+        # 5. Adaptive Chunk Merging
+        chunks = optimize_chunks(
+            chunks,
+            chunk_size=CHUNK_SIZE,
+            min_size=MIN_CHUNK_SIZE
+        )
+
+        after_optimization = len(chunks)
+
+        total_before_optimization += before_optimization
+        total_after_optimization += after_optimization
+
+        # 6. Metadonnees
         for chunk in chunks:
             chunk["source"] = filename
             chunk["document_id"] = filename
 
+        # 7. Ajouter les chunks optimises
         all_chunks.extend(chunks)
 
         print(f"Pages / sections : {len(pages)}")
-        print(f"Chunks générés : {len(chunks)}")
+        print(f"Chunks avant optimisation : {before_optimization}")
+        print(f"Chunks apres optimisation : {after_optimization}")
+        print(f"Fragments fusionnes : {before_optimization - after_optimization}")
 
-    # Sauvegarder les chunks en JSON
+    # 8. Sauvegarder les chunks en JSON
     output_path = OUTPUT_DIR / "chunks.json"
 
     with open(output_path, "w", encoding="utf-8") as file:
+
         json.dump(
             all_chunks,
             file,
@@ -92,10 +120,12 @@ def ingest_documents():
             indent=2
         )
 
-    print("\n========== RÉSUMÉ ==========")
-    print(f"Documents trouvés : {len(documents)}")
-    print(f"Total chunks : {len(all_chunks)}")
-    print(f"Fichier généré : {output_path}")
+    print("\n========== RESUME ==========")
+    print(f"Documents trouves : {len(documents)}")
+    print(f"Chunks avant optimisation : {total_before_optimization}")
+    print(f"Chunks apres optimisation : {total_after_optimization}")
+    print(f"Reduction totale : {total_before_optimization - total_after_optimization}")
+    print(f"Fichier genere : {output_path}")
     print("============================")
 
 
