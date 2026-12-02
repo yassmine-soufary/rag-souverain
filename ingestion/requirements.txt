@@ -1,5 +1,5 @@
 
-minio
+minio==7.2.20
 python-dotenv
 pymupdf
 python-docx
