@@ -1,0 +1,53 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestion
+  namespace: rag-souverain
+
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: rag-ingestion
+
+  template:
+    metadata:
+      labels:
+        app: rag-ingestion
+
+    spec:
+      containers:
+        - name: ingestion
+
+          image: rag-ingestion:2.0
+          imagePullPolicy: Never
+
+          envFrom:
+            - configMapRef:
+                name: rag-config
+
+            - secretRef:
+                name: minio-secret
+
+          volumeMounts:
+            - name: ingestion-storage
+              mountPath: /app/data/processed
+
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+
+      volumes:
+        - name: ingestion-storage
+          persistentVolumeClaim:
+            claimName: ingestion-pvc
