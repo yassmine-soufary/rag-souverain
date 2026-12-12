@@ -32,9 +32,17 @@ OLLAMA_URL = os.getenv(
     "http://localhost:11434/api/generate"
 )
 
-LLM_MODEL = os.getenv(
-    "LLM_MODEL",
-    "qwen2.5:1.5b"
-)
-
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:3b")
 OLLAMA_TIMEOUT = 180
+
+
+# LLM generation configuration
+LLM_TEMPERATURE = 0.1
+
+LLM_NUM_CTX = 4096
+
+LLM_NUM_PREDICT = 512
+
+
+# RAG context configuration
+MAX_CONTEXT_TOKENS = 2200

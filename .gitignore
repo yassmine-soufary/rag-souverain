@@ -17,3 +17,6 @@ __pycache__/
 
 # Generated ingestion data
 data/processed/
+
+# Local RAG evaluation logs
+/logs/
