@@ -443,3 +443,263 @@ def query_rag(
         "answer": answer,
         "sources": sources
     }
+
+
+# ==================================================
+# Verified RAG pipeline
+# ==================================================
+
+def build_verified_sources(chunks):
+    """Build validated API sources from selected passages."""
+
+    from rag.schemas import RAGSource
+
+    from rag.document_service import (
+        DocumentConsistencyError,
+    )
+
+    sources = []
+    seen = set()
+
+    for chunk in chunks:
+
+        key = (
+            chunk["document_id"],
+            chunk["chunk_id"],
+        )
+
+        if key in seen:
+
+            raise DocumentConsistencyError(
+                "Duplicate source in verified context."
+            )
+
+        seen.add(key)
+
+        source = RAGSource(
+            document_id=chunk["document_id"],
+            filename=chunk["filename"],
+            chunk_id=chunk["chunk_id"],
+            page=chunk.get("page"),
+            pages=chunk.get("pages") or [],
+            page_start=chunk.get("page_start"),
+            page_end=chunk.get("page_end"),
+            score=chunk["score"],
+        )
+
+        sources.append(source)
+
+    return sources
+
+
+def query_verified_rag(
+    request,
+    document_service,
+):
+    """Generate a response from a verified document scope.
+
+    Returns the validated response and the context snapshot
+    required for final consistency verification.
+    """
+
+    from rag.schemas import (
+        RAGQueryRequest,
+        RAGQueryResponse,
+    )
+
+    from rag.document_service import (
+        DocumentService,
+        DocumentConsistencyError,
+    )
+
+    from rag.retriever import (
+        retrieve_verified_chunks,
+    )
+
+    if not isinstance(request, RAGQueryRequest):
+
+        raise ValueError(
+            "Expected a validated RAG query request."
+        )
+
+    if not isinstance(
+        document_service,
+        DocumentService,
+    ):
+
+        raise ValueError(
+            "Expected a document service."
+        )
+
+    request = RAGQueryRequest.model_validate(
+        request.model_dump(mode="python")
+    )
+
+    question = request.question.strip()
+
+    language = detect_language(question)
+
+    # No authorized documents: no dependency calls.
+
+    if not request.document_ids:
+
+        return (
+            RAGQueryResponse(
+                answer=NO_DOCUMENT_MESSAGES[language],
+                sources=[],
+            ),
+            {},
+        )
+
+    # Prepare the verified document snapshot.
+
+    scope = document_service.prepare_search_scope(
+        request.document_ids
+    )
+
+    if not scope:
+
+        return (
+            RAGQueryResponse(
+                answer=NO_INFORMATION_MESSAGES[language],
+                sources=[],
+            ),
+            {},
+        )
+
+    # Search only verified documents and chunks.
+
+    chunks = retrieve_verified_chunks(
+        question=question,
+        verified_scope=scope,
+        top_k=request.top_k,
+        score_threshold=request.score_threshold,
+    )
+
+    if not chunks:
+
+        return (
+            RAGQueryResponse(
+                answer=NO_INFORMATION_MESSAGES[language],
+                sources=[],
+            ),
+            {},
+        )
+
+    # Reuse the existing bounded context builder.
+
+    context, selected_chunks = build_context(
+        chunks
+    )
+
+    if not selected_chunks:
+
+        return (
+            RAGQueryResponse(
+                answer=NO_INFORMATION_MESSAGES[language],
+                sources=[],
+            ),
+            {},
+        )
+
+    # Preserve every document used in the actual context.
+
+    used_scope = {}
+
+    for chunk in selected_chunks:
+
+        document_id = chunk["document_id"]
+
+        chunk_id = chunk["chunk_id"]
+
+        if document_id not in scope:
+
+            raise DocumentConsistencyError(
+                "Unauthorized document in generated context."
+            )
+
+        entry = scope[document_id]
+
+        if chunk_id not in entry["payloads"]:
+
+            raise DocumentConsistencyError(
+                "Unauthorized chunk in generated context."
+            )
+
+        used_scope[document_id] = entry
+
+    # Validate sources before calling the language model.
+
+    sources = build_verified_sources(
+        selected_chunks
+    )
+
+    # Reuse the existing multilingual prompt.
+
+    prompt = build_prompt(
+        question=question,
+        context=context,
+        language=language,
+    )
+
+    # Generate the answer locally.
+
+    answer = generate_response(prompt)
+
+    # Standard abstention response.
+
+    if answer.strip() == NO_INFORMATION_MESSAGES[language]:
+
+        return (
+            RAGQueryResponse(
+                answer=NO_INFORMATION_MESSAGES[language],
+                sources=[],
+            ),
+            used_scope,
+        )
+
+    # Validate the complete API response.
+
+    response = RAGQueryResponse(
+        answer=answer.strip(),
+        sources=sources,
+    )
+
+    return response, used_scope
+
+
+def query_authorized_rag(
+    request,
+    document_service,
+):
+    """Execute RAG and reject obsolete generated responses."""
+
+    from rag.schemas import RAGQueryResponse
+
+    response, used_scope = query_verified_rag(
+        request=request,
+        document_service=document_service,
+    )
+
+    if not used_scope:
+
+        return response
+
+    # Revalidate every document included in the LLM context.
+
+    if not document_service.verify_search_scope(
+        used_scope
+    ):
+
+        language = detect_language(
+            request.question
+        )
+
+        # Discard the complete generated answer and all sources.
+
+        return RAGQueryResponse(
+            answer=NO_INFORMATION_MESSAGES[language],
+            sources=[],
+        )
+
+    return response

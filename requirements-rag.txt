@@ -1,0 +1,27 @@
+
+# RAG Souverain - AI & RAG Engine
+# Member 2 - Phase 4: REST API Integration
+#
+# Local development baseline: Python 3.14.8
+# Target deployment: Python 3.11 on Linux
+# Deployment compatibility must be validated in Docker.
+
+# REST API
+fastapi==0.168.0
+uvicorn==0.56.0
+pydantic==2.13.5
+
+# Vector database
+qdrant-client==1.15.1
+
+# Multilingual embeddings
+sentence-transformers==6.2.0
+torch==2.15.0
+transformers==5.21.0
+
+# Ollama HTTP communication
+requests==2.34.2
+
+# Development and testing
+httpx==0.28.1
+pytest==9.2.0

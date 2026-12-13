@@ -1,5 +1,20 @@
 
 import os
+
+if os.environ.get("RUN_REAL_QDRANT_RECOVERY") != "1":
+
+    if __name__ == "__main__":
+        raise SystemExit(
+            "Real Qdrant recovery test disabled by default."
+        )
+
+    import pytest
+
+    pytest.skip(
+        "Real Qdrant recovery requires explicit opt-in.",
+        allow_module_level=True,
+    )
+
 import sys
 import time
 import subprocess

@@ -4,11 +4,12 @@ from pathlib import Path
 
 from qdrant_client import QdrantClient, models
 
-from ingestion.embeddings import generate_embeddings
+from rag.embeddings import generate_embeddings
 
 from rag.config import (
     QDRANT_URL,
     COLLECTION_NAME,
+    QDRANT_TIMEOUT,
     VECTOR_SIZE,
     BATCH_SIZE
 )
@@ -16,8 +17,13 @@ from rag.config import (
 
 client = QdrantClient(
     url=QDRANT_URL,
-    timeout=30
+    timeout=QDRANT_TIMEOUT
 )
+
+
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def create_collection():
@@ -37,7 +43,7 @@ def create_collection():
                 "Incompatible Qdrant collection configuration"
             )
 
-        print(f"Collection {COLLECTION_NAME} already exists.")
+        logger.info("Vector collection already exists")
         return
 
     client.create_collection(
@@ -48,7 +54,7 @@ def create_collection():
         )
     )
 
-    print(f"Collection {COLLECTION_NAME} created.")
+    logger.info("Vector collection created")
 
 
 def get_existing_points(document_id):
@@ -196,9 +202,9 @@ def index_document(chunks):
                 "Qdrant deletion was not completed"
             )
 
-    print(f"Document indexed: {document_id}")
-    print(f"Chunks inserted/updated: {len(chunks)}")
-    print(f"Obsolete chunks deleted: {len(obsolete_ids)}")
+    logger.info("Document indexing completed")
+    logger.info("Chunks inserted or updated: %d", len(chunks))
+    logger.info("Obsolete chunks deleted: %d", len(obsolete_ids))
 
     return {
         "document_id": document_id,
@@ -235,7 +241,7 @@ def delete_document(document_id):
             "Qdrant document deletion was not completed"
         )
 
-    print(f"Document deleted from Qdrant: {document_id}")
+    logger.info("Document vector deletion completed")
 
     return {
         "document_id": document_id,
@@ -276,6 +282,134 @@ def index_chunks_file(
         results.append(result)
 
     return results
+
+
+
+def get_document_payloads(document_id):
+    """Retrieve actual point payloads for one document."""
+
+    payloads = {}
+    offset = None
+
+    while True:
+
+        points, next_offset = client.scroll(
+            collection_name=COLLECTION_NAME,
+            scroll_filter=models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="document_id",
+                        match=models.MatchValue(
+                            value=document_id
+                        )
+                    )
+                ]
+            ),
+            limit=256,
+            offset=offset,
+            with_payload=True,
+            with_vectors=False,
+        )
+
+        for point in points:
+
+            point_id = str(point.id)
+
+            if point_id in payloads:
+                raise RuntimeError(
+                    "Duplicate Qdrant point"
+                )
+
+            payloads[point_id] = point.payload
+
+        if next_offset is None:
+            break
+
+        offset = next_offset
+
+    return payloads
+
+
+def ensure_chunk_ownership(document_id, chunk_ids):
+    """Reject point IDs already owned by another document."""
+
+    for start in range(0, len(chunk_ids), 256):
+
+        batch = chunk_ids[start:start + 256]
+
+        points = client.retrieve(
+            collection_name=COLLECTION_NAME,
+            ids=batch,
+            with_payload=True,
+            with_vectors=False,
+        )
+
+        for point in points:
+
+            payload = point.payload or {}
+
+            if payload.get("document_id") != document_id:
+                raise ValueError(
+                    "Chunk ID belongs to another document"
+                )
+
+
+
+def get_all_document_payloads():
+    """Retrieve actual payloads grouped by document ID."""
+
+    documents = {}
+    seen_ids = set()
+    offset = None
+
+    while True:
+
+        points, next_offset = client.scroll(
+            collection_name=COLLECTION_NAME,
+            limit=256,
+            offset=offset,
+            with_payload=True,
+            with_vectors=False,
+        )
+
+        for point in points:
+
+            point_id = str(point.id)
+
+            if point_id in seen_ids:
+                raise RuntimeError(
+                    "Duplicate Qdrant point."
+                )
+
+            seen_ids.add(point_id)
+
+            payload = point.payload
+
+            if not isinstance(payload, dict):
+                raise RuntimeError(
+                    "Invalid Qdrant payload."
+                )
+
+            document_id = payload.get("document_id")
+
+            if (
+                not isinstance(document_id, str)
+                or not document_id.strip()
+            ):
+                raise RuntimeError(
+                    "Missing document ownership."
+                )
+
+            documents.setdefault(
+                document_id, {}
+            )[point_id] = payload
+
+        if next_offset is None:
+            break
+
+        offset = next_offset
+
+    return documents
 
 
 if __name__ == "__main__":
