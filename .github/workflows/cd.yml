@@ -1,0 +1,123 @@
+name: RAG Souverain CD
+
+on:
+  workflow_run:
+    workflows:
+      - RAG Souverain CI
+    types:
+      - completed
+    branches:
+      - main
+      - feature/fastapi-backend
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kubernetes-validation:
+
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Build backend
+        run: docker build -t rag-backend:local -f backend/Dockerfile .
+
+      - name: Build frontend
+        run: docker build -t rag-frontend:local frontend
+
+      - name: Create test cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: rag-test
+
+      - name: Load Docker images
+        run: |
+          kind load docker-image rag-backend:local --name rag-test
+          kind load docker-image rag-frontend:local --name rag-test
+
+      - name: Create namespace
+        run: kubectl apply -f k8s/namespace.yaml
+
+      - name: Create temporary secrets
+        run: |
+          kubectl create secret generic backend-secret \
+            -n rag-souverain \
+            --from-literal=MINIO_ROOT_USER=testuser \
+            --from-literal=MINIO_ROOT_PASSWORD=testpassword123 \
+            --from-literal=JWT_SECRET_KEY=test-only-secret \
+            --from-literal=SECRET_KEY=test-only-secret \
+            --from-literal=ADMIN_PASSWORD=test-admin-password \
+            --from-literal=USER1_PASSWORD=test-user-password \
+            --from-literal=RAG_INTERNAL_TOKEN=test-rag-token
+
+      - name: Deploy MinIO
+        run: |
+          kubectl apply -f k8s/minio.yaml
+          kubectl rollout status deployment/minio \
+            -n rag-souverain --timeout=300s
+
+      - name: Deploy application
+        run: |
+          kubectl apply -f k8s/backend.yaml
+          kubectl apply -f k8s/frontend.yaml
+
+          kubectl rollout status deployment/backend \
+            -n rag-souverain --timeout=180s
+
+          kubectl rollout status deployment/frontend \
+            -n rag-souverain --timeout=180s
+
+      - name: Validate MinIO
+        run: |
+          kubectl exec deployment/backend -n rag-souverain -- \
+            python -c "from app.services.minio_client import ensure_bucket_exists,client,BUCKET; ensure_bucket_exists(); assert client.bucket_exists(BUCKET); print('MinIO OK')"
+
+      - name: Validate SQLite persistence
+        run: |
+          kubectl exec deployment/backend -n rag-souverain -- \
+            python -c "from app.services.permissions import revoke_document; revoke_document('ci-test','ci-user')"
+
+          kubectl rollout restart deployment/backend \
+            -n rag-souverain
+
+          kubectl rollout status deployment/backend \
+            -n rag-souverain --timeout=180s
+
+          kubectl exec deployment/backend -n rag-souverain -- \
+            python -c "from app.services.permissions import is_revoked; assert is_revoked('ci-test'); print('Persistence OK')"
+
+      - name: Validate backend
+        run: |
+          kubectl exec deployment/backend -n rag-souverain -- \
+            python -c "import urllib.request,json; assert json.load(urllib.request.urlopen('http://localhost:8000/health'))['status']=='ok'; print('Backend OK')"
+
+      - name: Validate frontend
+        run: |
+          kubectl exec deployment/backend -n rag-souverain -- \
+            python -c "import urllib.request; assert urllib.request.urlopen('http://frontend').status==200; print('Frontend OK')"
+
+      - name: Display resources
+        if: always()
+        run: |
+          kubectl get pods -n rag-souverain
+          kubectl get services -n rag-souverain
+          kubectl get pvc -n rag-souverain
+
+      - name: Debug failures
+        if: failure()
+        run: |
+          kubectl describe pods -n rag-souverain || true
+          kubectl logs deployment/backend -n rag-souverain || true
+          kubectl logs deployment/minio -n rag-souverain || true
