@@ -1,22 +1,31 @@
-﻿from fastapi import FastAPI, Depends
+﻿
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.schemas import QueryRequest, QueryResponse, HealthResponse
-from app.routers import documents, auth
+from app.schemas import HealthResponse
+from app.routers import documents, auth, rag, deletion
 from app.security import get_current_user
 
-app = FastAPI(title="RAG Souverain API")
+
+app = FastAPI(
+    title="RAG Souverain API",
+    version="1.0.0"
+)
+
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
-        "http://127.0.0.1:5173"
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174"
     ],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"]
 )
+
 
 app.include_router(auth.router)
 
@@ -25,23 +34,20 @@ app.include_router(
     dependencies=[Depends(get_current_user)]
 )
 
+app.include_router(rag.router)
+
+app.include_router(deletion.router)
+
 
 @app.get("/")
 def home():
-    return {"message": "Bienvenue dans RAG Souverain API"}
+    return {
+        "message": "Bienvenue dans RAG Souverain API"
+    }
 
 
 @app.get("/health", response_model=HealthResponse)
 def health():
-    return {"status": "ok"}
-
-
-@app.post("/query", response_model=QueryResponse)
-def query(
-    request: QueryRequest,
-    username: str = Depends(get_current_user)
-):
     return {
-        "question": request.question,
-        "answer": "Réponse temporaire du backend"
+        "status": "ok"
     }

@@ -1,0 +1,84 @@
+
+services:
+
+  minio:
+    image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: rag-minio
+
+    command: server /data --console-address ":9001"
+
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+
+    volumes:
+      - minio_data:/data
+
+    restart: unless-stopped
+
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+
+    image: rag-backend:local
+
+    container_name: rag-backend
+
+    ports:
+      - "127.0.0.1:8002:8000"
+
+    env_file:
+      - .env
+
+    environment:
+      MINIO_ENDPOINT: minio:9000
+      MINIO_BUCKET: documents
+      RAG_API_URL: http://host.docker.internal:8001
+      RAG_TIMEOUT_SECONDS: "60"
+
+    depends_on:
+      - minio
+
+    restart: unless-stopped
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: http://127.0.0.1:8002
+
+    image: rag-frontend:local
+
+    container_name: rag-frontend
+
+    ports:
+      - "127.0.0.1:5174:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+
+volumes:
+  minio_data:

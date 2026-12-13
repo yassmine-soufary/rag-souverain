@@ -4,5 +4,6 @@ python-multipart
 PyJWT
 pwdlib[argon2]
 python-dotenv
-pytest
+minio==7.2.20
 httpx
+pytest
