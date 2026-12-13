@@ -46,7 +46,7 @@ jobs:
             backend/tests/test_api.py \
             backend/tests/test_rag.py \
             backend/tests/test_deletion.py \
-            backend/tests/test_permissions.py \
+            backend/tests/test_rag_client.py backend/tests/test_permissions.py \
             -v
 
   frontend-build:
@@ -82,3 +82,4 @@ jobs:
 
       - name: Build frontend
         run: docker build -t rag-frontend:ci frontend
+
