@@ -1,0 +1,152 @@
+﻿import os
+import sqlite3
+
+from pathlib import Path
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+
+DB_PATH = Path(
+    os.getenv(
+        "PERMISSIONS_DB_PATH",
+        str(
+            Path(__file__).resolve().parents[2]
+            / "data"
+            / "permissions.sqlite3"
+        )
+    )
+)
+
+
+@contextmanager
+def database():
+
+    DB_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    connection = sqlite3.connect(
+        DB_PATH,
+        timeout=10
+    )
+
+    try:
+
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS revoked_documents (
+                document_id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                revoked_at TEXT NOT NULL,
+                status TEXT NOT NULL
+            )
+        """)
+
+        yield connection
+
+        connection.commit()
+
+    except Exception:
+
+        connection.rollback()
+        raise
+
+    finally:
+
+        connection.close()
+
+
+def revoke_document(document_id, owner_id):
+
+    with database() as connection:
+
+        connection.execute("""
+            INSERT INTO revoked_documents (
+                document_id,
+                owner_id,
+                revoked_at,
+                status
+            )
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(document_id) DO NOTHING
+        """, (
+            document_id,
+            owner_id,
+            datetime.now(timezone.utc).isoformat(),
+            "pending"
+        ))
+
+
+def is_revoked(document_id):
+
+    with database() as connection:
+
+        row = connection.execute("""
+            SELECT document_id
+            FROM revoked_documents
+            WHERE document_id = ?
+        """, (document_id,)).fetchone()
+
+        return row is not None
+
+
+def get_revoked_ids():
+
+    with database() as connection:
+
+        rows = connection.execute("""
+            SELECT document_id
+            FROM revoked_documents
+        """).fetchall()
+
+        return {row[0] for row in rows}
+
+
+def filter_authorized_documents(documents):
+
+    revoked_ids = get_revoked_ids()
+
+    return [
+        document
+        for document in documents
+        if document["document_id"] not in revoked_ids
+    ]
+
+
+def get_revocation(document_id):
+
+    with database() as connection:
+
+        row = connection.execute("""
+            SELECT document_id, owner_id, revoked_at, status
+            FROM revoked_documents
+            WHERE document_id = ?
+        """, (document_id,)).fetchone()
+
+        if row is None:
+            return None
+
+        return {
+            "document_id": row[0],
+            "owner_id": row[1],
+            "revoked_at": row[2],
+            "status": row[3]
+        }
+
+
+def update_revocation_status(document_id, status):
+
+    if status not in (
+        "pending",
+        "storage_deleted",
+        "storage_error"
+    ):
+        raise ValueError("Invalid revocation status")
+
+    with database() as connection:
+
+        connection.execute("""
+            UPDATE revoked_documents
+            SET status = ?
+            WHERE document_id = ?
+        """, (status, document_id))

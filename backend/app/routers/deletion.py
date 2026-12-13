@@ -1,6 +1,6 @@
-
-import logging
+﻿import logging
 import os
+import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -8,6 +8,7 @@ from minio.error import MinioException
 from urllib3.exceptions import HTTPError
 
 from app.security import get_current_user
+
 from app.services.document_service import (
     delete_owned_document
 )
@@ -24,41 +25,68 @@ def delete_document(
     username: str = Depends(get_current_user)
 ):
 
-    # Activation apres validation avec le worker ingestion
     if os.getenv(
-        "DOCUMENT_DELETE_ENABLED", "false"
+        "DOCUMENT_DELETE_ENABLED",
+        "false"
     ).lower() != "true":
 
         raise HTTPException(
             status_code=503,
-            detail="Suppression documentaire non activee"
+            detail={
+                "code": "DELETE_DISABLED",
+                "message": "Suppression non activee"
+            }
         )
 
     try:
+
         deleted = delete_owned_document(
             document_id,
             username
         )
 
         if not deleted:
+
             raise HTTPException(
                 status_code=404,
-                detail="Document introuvable"
+                detail={
+                    "code": "DOCUMENT_NOT_FOUND",
+                    "message": "Document introuvable"
+                }
             )
 
         return {
             "success": True,
             "document_id": document_id,
-            "message": "Document supprime du stockage"
+            "status": "storage_deleted",
+            "message": (
+                "Document revoque et supprime du stockage. "
+                "Synchronisation RAG a confirmer."
+            )
         }
 
     except (MinioException, HTTPError):
 
-        logger.exception(
-            "Erreur de suppression documentaire"
-        )
+        logger.exception("Document deletion failed")
 
         raise HTTPException(
             status_code=503,
-            detail="Service de stockage indisponible"
+            detail={
+                "code": "STORAGE_DELETE_ERROR",
+                "message": (
+                    "Suppression du stockage non confirmee."
+                )
+            }
+        )
+
+    except sqlite3.Error:
+
+        logger.exception("Permission registry failure")
+
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "PERMISSIONS_UNAVAILABLE",
+                "message": "Registre des permissions indisponible"
+            }
         )

@@ -10,3 +10,5 @@ dist/
 backend/uploads/
 .pytest_cache/
 /compose.backup.yaml
+
+/backend/data/

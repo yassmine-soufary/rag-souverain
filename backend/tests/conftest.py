@@ -1,0 +1,2 @@
+
+from permissions_fixture import isolated_permissions_database

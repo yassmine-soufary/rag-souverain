@@ -1,10 +1,8 @@
-
 services:
 
   minio:
     image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
     container_name: rag-minio
-
     command: server /data --console-address ":9001"
 
     ports:
@@ -20,14 +18,12 @@ services:
 
     restart: unless-stopped
 
-
   backend:
     build:
       context: .
       dockerfile: backend/Dockerfile
 
     image: rag-backend:local
-
     container_name: rag-backend
 
     ports:
@@ -41,6 +37,11 @@ services:
       MINIO_BUCKET: documents
       RAG_API_URL: http://host.docker.internal:8001
       RAG_TIMEOUT_SECONDS: "60"
+      PERMISSIONS_DB_PATH: /app/data/permissions.sqlite3
+      DOCUMENT_DELETE_ENABLED: "false"
+
+    volumes:
+      - permissions_data:/app/data
 
     depends_on:
       - minio
@@ -58,7 +59,6 @@ services:
       retries: 3
       start_period: 20s
 
-
   frontend:
     build:
       context: ./frontend
@@ -67,7 +67,6 @@ services:
         VITE_API_URL: http://127.0.0.1:8002
 
     image: rag-frontend:local
-
     container_name: rag-frontend
 
     ports:
@@ -79,6 +78,6 @@ services:
 
     restart: unless-stopped
 
-
 volumes:
   minio_data:
+  permissions_data:
