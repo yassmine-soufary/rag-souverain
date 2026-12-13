@@ -1,4 +1,4 @@
-
+from uuid import uuid5, NAMESPACE_URL
 import json
 import unittest
 import threading
@@ -16,7 +16,12 @@ DOCUMENT_ID = "test_document.txt"
 CHUNKS = [
     {
         "document_id": DOCUMENT_ID,
-        "chunk_id": "chunk-test-1",
+        "chunk_id": str(
+            uuid5(
+                NAMESPACE_URL,
+                f"{DOCUMENT_ID}:1:0"
+            )
+        ),
         "text": "Kubernetes permet de deployer des applications.",
         "owner_id": "user1",
         "collection": "private-user1"
@@ -143,11 +148,14 @@ class MockRagAPI(BaseHTTPRequestHandler):
             parse_qs(parsed.query)["revision"][0]
         )
 
-        self.server.documents.pop(
-            document_id,
-            None
-        )
-
+        self.server.documents[document_id] = {
+            "document_id": document_id,
+            "revision": revision,
+            "fingerprint": None,
+            "status": "deleted",
+            "chunk_count": 0,
+            "chunk_ids": []
+        }
         self.send_json(200, {
             "document_id": document_id,
             "revision": revision,
@@ -251,7 +259,15 @@ class TestRagClient(unittest.TestCase):
         )
 
         self.assertEqual(
-            self.client.list_documents(), []
+            self.client.list_documents(),
+            [{
+                "document_id": DOCUMENT_ID,
+                "revision": 2,
+                "fingerprint": None,
+                "status": "deleted",
+                "chunk_count": 0,
+                "chunk_ids": []
+            }]
         )
 
     def test_list_documents(self):

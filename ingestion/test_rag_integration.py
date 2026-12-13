@@ -1,4 +1,4 @@
-
+from uuid import uuid5, NAMESPACE_URL
 import unittest
 import threading
 
@@ -79,7 +79,12 @@ class TestRagIntegration(unittest.TestCase):
 
         chunks = [{
             "document_id": self.document_id,
-            "chunk_id": "integration-chunk-1",
+            "chunk_id": str(
+                uuid5(
+                    NAMESPACE_URL,
+                    f"{self.document_id}:1:0"
+                )
+            ),
             "text": text,
             "owner_id": owner,
             "collection": "private-" + owner
@@ -201,8 +206,26 @@ class TestRagIntegration(unittest.TestCase):
         )
 
         self.assertEqual(
-            self.client.list_documents(), []
+            self.client.list_documents(),
+            [{
+                "document_id": self.document_id,
+                "revision": 5,
+                "fingerprint": None,
+                "status": "deleted",
+                "chunk_count": 0,
+                "chunk_ids": []
+            }]
         )
+
+        # Verifier que le tombstone distant est coherent.
+        stats = self.manager.synchronize(
+            reconcile=True
+        )
+
+        self.assertEqual(stats["repaired"], 0)
+        self.assertEqual(stats["unchanged"], 1)
+        self.assertEqual(stats["pending"], 0)
+        self.assertEqual(self.state()["revision"], 5)
 
         print("\n[OK] Cycle de vie complet valide")
 

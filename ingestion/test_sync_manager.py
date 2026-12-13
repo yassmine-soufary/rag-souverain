@@ -1,4 +1,4 @@
-
+from uuid import uuid5, NAMESPACE_URL
 import unittest
 
 from pathlib import Path
@@ -146,7 +146,12 @@ class TestSyncManager(unittest.TestCase):
         chunks = [
             {
                 "document_id": document_id,
-                "chunk_id": document_id + "-chunk",
+                "chunk_id": str(
+                    uuid5(
+                        NAMESPACE_URL,
+                        f"{document_id}:1:0"
+                    )
+                ),
                 "text": text,
                 "owner_id": owner,
                 "collection": "private-" + owner
@@ -740,6 +745,135 @@ class TestSyncManager(unittest.TestCase):
 
         self.assertEqual(
             self.state()["confirmed_revision"], 2
+        )
+
+    def test_remote_pending_unconfirmed_revision(self):
+
+        self.add_document()
+
+        self.client.unavailable = True
+        self.manager.synchronize()
+
+        # Le serveur a recu la revision sans la confirmer.
+        self.client.documents["doc-a"] = {
+            "revision": 1,
+            "fingerprint": self.state()["fingerprint"],
+            "status": "pending",
+            "chunks": []
+        }
+
+        self.client.unavailable = False
+        self.client.calls.clear()
+
+        stats = self.manager.synchronize(
+            reconcile=True
+        )
+
+        self.assertEqual(stats["indexed"], 1)
+        self.assertEqual(stats["pending"], 0)
+        self.assertEqual(stats["repaired"], 0)
+
+        self.assertEqual(
+            self.client.calls,
+            [("PUT", "doc-a", 1)]
+        )
+
+        self.assertEqual(
+            self.state()["confirmed_revision"], 1
+        )
+
+
+    def test_remote_pending_confirmed_revision(self):
+
+        self.add_document()
+        self.manager.synchronize()
+
+        self.client.documents["doc-a"]["status"] = (
+            "pending"
+        )
+
+        self.client.calls.clear()
+
+        stats = self.manager.synchronize(
+            reconcile=True
+        )
+
+        self.assertEqual(stats["repaired"], 1)
+        self.assertEqual(stats["indexed"], 1)
+        self.assertEqual(stats["pending"], 0)
+
+        self.assertEqual(
+            self.client.calls,
+            [("PUT", "doc-a", 2)]
+        )
+
+        self.assertEqual(
+            self.state()["confirmed_revision"], 2
+        )
+
+
+    def test_remote_pending_deletion(self):
+
+        self.add_document()
+        self.manager.synchronize()
+
+        self.remove_document()
+
+        self.client.unavailable = True
+        self.manager.synchronize()
+
+        self.client.documents["doc-a"]["revision"] = 2
+        self.client.documents["doc-a"]["status"] = (
+            "pending"
+        )
+
+        self.client.unavailable = False
+        self.client.calls.clear()
+
+        stats = self.manager.synchronize(
+            reconcile=True
+        )
+
+        self.assertEqual(stats["deleted"], 1)
+        self.assertEqual(stats["pending"], 0)
+
+        self.assertEqual(
+            self.client.calls,
+            [("DELETE", "doc-a", 2)]
+        )
+
+        self.assertEqual(
+            self.state()["confirmed_revision"], 2
+        )
+
+        self.assertEqual(
+            self.client.documents["doc-a"]["status"],
+            "deleted"
+        )
+
+
+    def test_remote_pending_newer_revision(self):
+
+        self.add_document()
+        self.manager.synchronize()
+
+        self.client.documents["doc-a"]["revision"] = 10
+        self.client.documents["doc-a"]["status"] = (
+            "pending"
+        )
+
+        self.client.calls.clear()
+
+        with self.assertRaises(RagClientError):
+
+            self.manager.synchronize(
+                reconcile=True
+            )
+
+        self.assertEqual(self.client.calls, [])
+
+        self.assertEqual(
+            self.state()["revision"], 1
         )
 
 if __name__ == "__main__":

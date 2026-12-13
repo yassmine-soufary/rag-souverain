@@ -158,7 +158,7 @@ class SyncManager:
                 or not document_id
                 or type(revision) is not int
                 or revision < 1
-                or status not in ("indexed", "deleted")
+                or status not in ("indexed", "deleted", "pending")
                 or document_id in remote
             ):
                 raise RagClientError(
