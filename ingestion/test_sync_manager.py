@@ -697,6 +697,51 @@ class TestSyncManager(unittest.TestCase):
             self.state()["revision"], 1
         )
 
+    def test_persist_update_when_inventory_unavailable(self):
+
+        self.add_document()
+        self.manager.synchronize()
+
+        self.add_document(
+            text="Nouvelle version",
+            etag="v2"
+        )
+
+        self.client.unavailable = True
+
+        with self.assertRaises(RagClientError):
+
+            self.manager.synchronize(
+                reconcile=True
+            )
+
+        self.assertEqual(
+            self.state()["revision"], 2
+        )
+
+        self.assertEqual(
+            self.state()["confirmed_revision"], 1
+        )
+
+        # Simulation du redemarrage du worker
+        self.manager = SyncManager(
+            self.path,
+            self.client
+        )
+
+        self.client.unavailable = False
+
+        stats = self.manager.synchronize(
+            reconcile=True
+        )
+
+        self.assertEqual(stats["indexed"], 1)
+        self.assertEqual(stats["pending"], 0)
+
+        self.assertEqual(
+            self.state()["confirmed_revision"], 2
+        )
+
 if __name__ == "__main__":
 
     unittest.main(verbosity=2)

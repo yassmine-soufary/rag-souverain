@@ -265,8 +265,16 @@ class SyncManager:
             self.state_path
         )
 
+
         active = self.prepare_operations(
             manifest,
+            state
+        )
+
+        # Persister les operations locales avant
+        # toute communication avec le moteur RAG.
+        atomic_json(
+            self.state_path,
             state
         )
 
@@ -279,11 +287,13 @@ class SyncManager:
                 active
             )
 
-        # Sauvegarder les revisions AVANT les appels HTTP.
-        atomic_json(
-            self.state_path,
-            state
-        )
+            # Persister les nouvelles revisions
+            # generees par la reconciliation.
+            atomic_json(
+                self.state_path,
+                state
+            )
+
 
         stats = {
             "indexed": 0,

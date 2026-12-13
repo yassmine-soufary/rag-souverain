@@ -26,7 +26,8 @@ class TestAutoIngest(unittest.TestCase):
         token="test-token",
         cycles=1,
         ingestion_results=None,
-        sync_results=None
+        sync_results=None,
+        monotonic_results=None
     ):
 
         fake_ingest = SimpleNamespace(
@@ -73,7 +74,8 @@ class TestAutoIngest(unittest.TestCase):
             patch.object(
                 auto_ingest.time,
                 "monotonic",
-                return_value=0
+                return_value=0,
+                side_effect=monotonic_results
             ),
             patch.dict(
                 sys.modules,
@@ -196,6 +198,48 @@ class TestAutoIngest(unittest.TestCase):
 
         self.manager.synchronize.assert_called_once_with(
             reconcile=True
+        )
+
+    def test_periodic_reconciliation(self):
+
+        self.run_watcher(
+            cycles=4,
+            monotonic_results=[
+                0, 0,
+                150,
+                299,
+                300, 300
+            ]
+        )
+
+        calls = self.manager.synchronize.call_args_list
+
+        self.assertEqual(
+            [call.kwargs["reconcile"] for call in calls],
+            [True, False, False, True]
+        )
+
+    def test_periodic_reconciliation_failure(self):
+
+        self.run_watcher(
+            cycles=3,
+            monotonic_results=[
+                0, 0,
+                300,
+                330, 330
+            ],
+            sync_results=[
+                {"pending": 0, "failed": 0},
+                ConnectionError("RAG indisponible"),
+                {"pending": 0, "failed": 0}
+            ]
+        )
+
+        calls = self.manager.synchronize.call_args_list
+
+        self.assertEqual(
+            [call.kwargs["reconcile"] for call in calls],
+            [True, True, True]
         )
 
 

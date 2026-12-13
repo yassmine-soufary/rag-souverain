@@ -77,4 +77,3 @@ if RAG_RECONCILE_INTERVAL <= 0:
     raise ValueError(
         "Intervalle de reconciliation invalide"
     )
-
