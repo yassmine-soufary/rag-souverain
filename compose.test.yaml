@@ -33,6 +33,7 @@ services:
       MINIO_ENDPOINT: minio:9000
       MINIO_BUCKET: documents-test
       PERMISSIONS_DB_PATH: /app/data/permissions-test.sqlite3
+      RAG_TIMEOUT_SECONDS: "210"
       DOCUMENT_DELETE_ENABLED: "false"
 
     volumes:

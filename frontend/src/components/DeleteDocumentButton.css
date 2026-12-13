@@ -1,0 +1,38 @@
+.delete-document-container {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.delete-document-button {
+  padding: 8px 14px;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  color: #dc2626;
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.delete-document-button:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.delete-document-button:disabled {
+  color: #94a3b8;
+  border-color: #cbd5e1;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.delete-document-info {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.delete-document-error {
+  color: #dc2626;
+  font-size: 12px;
+}

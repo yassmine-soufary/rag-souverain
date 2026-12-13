@@ -1,4 +1,4 @@
-﻿import httpx
+import httpx
 import pytest
 
 from fastapi import HTTPException
@@ -225,3 +225,29 @@ async def test_empty_document_scope():
 
     assert result["success"] is True
     assert result["sources"] == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("status", [400, 409, 413, 422])
+async def test_upstream_contract_errors(monkeypatch, status):
+    def handler(request):
+        return httpx.Response(status, json={"detail": [{"msg": "internal detail"}]})
+    mock_transport(monkeypatch, handler)
+    with pytest.raises(HTTPException) as error:
+        await rag_client.query_rag("Question", ["doc1"])
+    assert error.value.status_code == status
+    assert "internal detail" not in str(error.value.detail)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("question,ids,status", [
+    ("x" * 4001, ["doc1"], 422),
+    ("Question", [str(i) for i in range(1001)], 413),
+])
+async def test_contract_limits(monkeypatch, question, ids, status):
+    def handler(request):
+        pytest.fail("Oversized request must not reach RAG")
+    mock_transport(monkeypatch, handler)
+    with pytest.raises(HTTPException) as error:
+        await rag_client.query_rag(question, ids)
+    assert error.value.status_code == status

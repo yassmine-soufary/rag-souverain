@@ -1,6 +1,8 @@
 
 import { useState, useEffect, useCallback } from "react";
 import api from "./api";
+import DeleteDocumentButton from "./components/DeleteDocumentButton";
+import { deleteDocument } from "./services/documentService";
 
 
 function getErrorMessage(error, fallback) {
@@ -20,7 +22,7 @@ function getErrorMessage(error, fallback) {
   }
 
   if (status === 413) {
-    return "Le fichier dépasse la limite de 10 Mo.";
+    return detail?.message || "La requête dépasse la limite autorisée.";
   }
 
   if (status === 403) {
@@ -115,10 +117,34 @@ export default function Dashboard({
   }, [loadDocuments]);
 
 
+  const deletionEnabled = import.meta.env.VITE_DOCUMENT_DELETE_ENABLED === "true";
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = async (documentId) => {
+    if (!deletionEnabled || deleting || loading || uploading) {
+      throw new Error("Suppression indisponible");
+    }
+    setDeleting(true);
+    setStatus("");
+    try {
+      await deleteDocument(documentId, token);
+      setStatus("Document révoqué et supprimé du stockage. Synchronisation RAG à confirmer.");
+    } catch (error) {
+      if (error.response?.status === 401) onLogout();
+      throw error;
+    } finally {
+      // A failed storage deletion may still have revoked access.
+      setDocuments((previous) => previous.filter((doc) => doc.document_id !== documentId));
+      setMessages([]);
+      await loadDocuments();
+      setDeleting(false);
+    }
+  };
+
   const sendQuestion = async (event) => {
     event.preventDefault();
 
-    if (!question.trim() || loading) return;
+    if (!question.trim() || loading || deleting) return;
 
     const currentQuestion = question.trim();
 
@@ -143,7 +169,7 @@ export default function Dashboard({
           headers: {
             Authorization: `Bearer ${token}`,
           },
-          timeout: 75000,
+          timeout: 240000,
         }
       );
 
@@ -190,7 +216,7 @@ export default function Dashboard({
   const uploadDocument = async (event) => {
     event.preventDefault();
 
-    if (!file || uploading) return;
+    if (!file || uploading || deleting) return;
 
     const form = event.currentTarget;
 
@@ -288,13 +314,13 @@ export default function Dashboard({
             <input
               type="file"
               accept=".pdf,.docx,.txt"
-              disabled={uploading}
+              disabled={uploading || deleting}
               onChange={(event) =>
                 setFile(event.target.files[0] || null)
               }
             />
 
-            <button disabled={!file || uploading}>
+            <button disabled={!file || uploading || deleting}>
               {uploading ? "Importation..." : "Importer"}
             </button>
 
@@ -315,7 +341,7 @@ export default function Dashboard({
           <button
             type="button"
             onClick={loadDocuments}
-            disabled={uploading}
+            disabled={uploading || deleting}
           >
             Actualiser
           </button>
@@ -334,6 +360,12 @@ export default function Dashboard({
               <small>
                 {(document.size / 1024).toFixed(2)} Ko
               </small>
+              <DeleteDocumentButton
+                documentId={document.document_id}
+                filename={document.filename}
+                onDelete={handleDelete}
+                enabled={deletionEnabled && !loading && !uploading && !deleting}
+              />
             </div>
           ))}
 
@@ -434,13 +466,13 @@ export default function Dashboard({
                 setQuestion(event.target.value)
               }
               placeholder="Posez votre question..."
-              maxLength={5000}
-              disabled={loading}
+              maxLength={4000}
+              disabled={loading || deleting}
               required
             />
 
             <button
-              disabled={loading || !question.trim()}
+              disabled={loading || deleting || !question.trim()}
             >
               {loading ? "Recherche..." : "Envoyer"}
             </button>

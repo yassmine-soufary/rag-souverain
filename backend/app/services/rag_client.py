@@ -26,7 +26,7 @@ RAG_API_URL = os.getenv(
 ).rstrip("/")
 
 RAG_TIMEOUT_SECONDS = float(
-    os.getenv("RAG_TIMEOUT_SECONDS", "60")
+    os.getenv("RAG_TIMEOUT_SECONDS", "210")
 )
 
 
@@ -71,6 +71,12 @@ async def query_rag(
             "INVALID_QUESTION",
             "La question ne peut pas etre vide"
         )
+
+    if len(question) > 4000:
+        raise rag_error(422, "INVALID_QUESTION", "Question limitee a 4000 caracteres")
+
+    if len(document_ids) > 1000:
+        raise rag_error(413, "DOCUMENT_SCOPE_TOO_LARGE", "Perimetre documentaire limite a 1000 documents")
 
     if not document_ids:
         return {
@@ -185,9 +191,22 @@ async def query_rag(
                 "Communication RAG indisponible"
             )
 
+        if status in (400, 413, 422):
+            messages = {
+                400: ("INVALID_RAG_REQUEST", "Requete RAG invalide"),
+                413: ("REQUEST_TOO_LARGE", "Requete RAG trop volumineuse"),
+                422: ("INVALID_RAG_REQUEST", "Parametres RAG invalides"),
+            }
+            code, message = messages[status]
+            raise rag_error(status, code, message)
+
+        if status == 409:
+            raise rag_error(409, "RAG_CONFLICT", "Etat documentaire modifie. Relancez la question.")
+
         if status == 503:
 
             messages = {
+                "SERVICE_NOT_READY": "Service RAG non pret",
                 "QDRANT_UNAVAILABLE":
                     "Base vectorielle indisponible",
                 "OLLAMA_UNAVAILABLE":

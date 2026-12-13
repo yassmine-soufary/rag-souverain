@@ -1,4 +1,3 @@
-docker compose -f compose.yaml -f compose.integration.yaml --profile ingestion config --services
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -61,7 +60,7 @@ spec:
               value: "http://rag-engine:8001"
 
             - name: RAG_TIMEOUT_SECONDS
-              value: "60"
+              value: "210"
 
             - name: DOCUMENT_DELETE_ENABLED
               value: "false"

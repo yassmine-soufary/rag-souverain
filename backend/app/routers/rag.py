@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -95,6 +95,15 @@ async def ask_question(
             ),
             "sources": []
         }
+
+    if len(initial_ids) > 1000:
+        raise HTTPException(
+            status_code=413,
+            detail={
+                "code": "DOCUMENT_SCOPE_TOO_LARGE",
+                "message": "Perimetre limite a 1000 documents autorises"
+            }
+        )
 
     # Query the RAG engine with server-side permissions.
     result = await query_rag(
