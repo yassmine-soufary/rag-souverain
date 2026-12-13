@@ -1,3 +1,4 @@
+docker compose -f compose.yaml -f compose.integration.yaml --profile ingestion config --services
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
