@@ -40,3 +40,41 @@ if not 0 < CHUNK_MAX_TOKENS <= MODEL_MAX_TOKENS:
 
 if not 0 <= CHUNK_OVERLAP_TOKENS < CHUNK_MAX_TOKENS:
     raise ValueError("Overlap invalide")
+
+
+# Configuration de la synchronisation RAG
+
+RAG_SYNC_ENABLED = (
+    os.getenv("RAG_SYNC_ENABLED", "false").lower()
+    == "true"
+)
+
+RAG_ENGINE_URL = os.getenv(
+    "RAG_ENGINE_URL",
+    "http://localhost:8001"
+)
+
+RAG_INTERNAL_TOKEN = os.getenv(
+    "RAG_INTERNAL_TOKEN",
+    ""
+)
+
+RAG_HTTP_TIMEOUT = int(
+    os.getenv("RAG_HTTP_TIMEOUT", "180")
+)
+
+if RAG_HTTP_TIMEOUT <= 0:
+    raise ValueError("Timeout RAG invalide")
+
+
+# Frequence de reconciliation avec le moteur RAG
+
+RAG_RECONCILE_INTERVAL = int(
+    os.getenv("RAG_RECONCILE_INTERVAL", "300")
+)
+
+if RAG_RECONCILE_INTERVAL <= 0:
+    raise ValueError(
+        "Intervalle de reconciliation invalide"
+    )
+
