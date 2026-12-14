@@ -63,6 +63,7 @@ async def get_authorized_ids(username):
         )
 
 
+@router.post("/ask", response_model=QueryResponse)
 @router.post(
     "/query",
     response_model=QueryResponse
