@@ -1,0 +1,20 @@
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-config
+  namespace: rag-souverain
+data:
+  MINIO_ENDPOINT: "minio:9000"
+  MINIO_BUCKET: "documents"
+
+  EMBEDDING_MODEL: "intfloat/multilingual-e5-small"
+
+  CHUNK_MAX_TOKENS: "384"
+  CHUNK_OVERLAP_TOKENS: "48"
+  CHUNK_MIN_TOKENS: "32"
+
+  TOKENIZER_LOCAL_ONLY: "true"
+  HF_HUB_OFFLINE: "1"
+
+  INGEST_CHECK_INTERVAL: "30"

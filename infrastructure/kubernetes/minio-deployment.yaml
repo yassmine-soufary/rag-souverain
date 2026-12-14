@@ -1,0 +1,75 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio
+  namespace: rag-souverain
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: rag-minio
+
+  template:
+    metadata:
+      labels:
+        app: rag-minio
+
+    spec:
+      containers:
+        - name: minio
+
+          image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
+          imagePullPolicy: Never
+
+          args:
+            - server
+            - /data
+            - --console-address
+            - ":9001"
+
+          ports:
+            - name: api
+              containerPort: 9000
+
+            - name: console
+              containerPort: 9001
+
+          envFrom:
+            - secretRef:
+                name: minio-secret
+
+          volumeMounts:
+            - name: minio-storage
+              mountPath: /data
+
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+
+          readinessProbe:
+            httpGet:
+              path: /minio/health/ready
+              port: 9000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          livenessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: 9000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+
+      volumes:
+        - name: minio-storage
+          persistentVolumeClaim:
+            claimName: minio-pvc
