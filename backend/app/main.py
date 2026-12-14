@@ -39,6 +39,9 @@ app.include_router(deletion.router)
 app.include_router(access.router)
 app.include_router(preview.router)
 
+from app.routers import history
+app.include_router(history.router)
+
 
 @app.get("/")
 def home():
