@@ -176,3 +176,43 @@ Limites : latence d'inférence CPU, sensibilité aux acronymes et erreurs lingui
 Conserver les images stables par digest, les tags locaux stables et les six volumes. Un retour aux images stables ne restaure pas automatiquement SQLite : réaliser une sauvegarde cohérente avant toute évolution du schéma. Ne pas employer `docker compose down -v`, `docker volume prune`, `kubectl delete pvc` ou un force-push pour mettre à jour cette livraison. Les commandes documentaires ne nécessitent aucun redéploiement.
 
 Le rapport PDF est remis une seule fois au nom du groupe. Le dépôt privé doit être accessible à l'enseignant.
+
+## Validation finale V4/V5
+
+- Version applicative : e8da6e61d7acc06cb2e64b11542bc488d039f31f
+- Version stable de secours : 49ef962caadfbb1b0d01fd365b7bd46da21b4c32
+- Déploiement mixte : M1/M2 stables et M3 V4/V5.
+
+### Traçabilité des images déployées
+
+| Composant | Digest SHA256 |
+|---|---|
+| Ingestion M1 | 227474fe7ee6c0296bcbe41c657df32367907589ce5ac2fb5e138699ff26d843 |
+| RAG Engine M2 | 9edfae84951b1bda710db57d5e65d90e2d2775a5ed8119a9109a127f0e7cc008 |
+| Backend M3 V4/V5 | 4b5de691fc5916da1a850891f95c469408ff36435774a2862c1da01f47eda525 |
+| Frontend M3 V4/V5 | 0c491081d49d5b3ae98b47b438c2fcd541186ca60ab9ef8f5684054c04f625f1 |
+
+### Résultats finaux Kubernetes
+
+| Indicateur | Résultat |
+|---|---|
+| Pods opérationnels | 7/7 |
+| PVC persistants | 6/6 |
+| NetworkPolicies Calico | 4 |
+| Documents officiels | 7 |
+| Chunks | 74 |
+| Vecteurs Qdrant | 74 |
+| Vecteurs résiduels du PDF supprimé | 0 |
+| Persistance de l historique | Validée |
+| Historique individuel V4 | Validé |
+| Noms originaux V5 | Validés |
+| DOCUMENT_DELETE_ENABLED | true |
+| Fichiers de preuves collectés | 15 |
+| Empreintes SHA256 vérifiées par M2 | 14 |
+
+La suppression documentaire est activée pour la démonstration.
+Elle reste réservée au compte Admin.
+
+Les résultats finaux ont été confirmés par M2 sur la machine
+de soutenance.
+
