@@ -320,7 +320,7 @@ export default function Dashboard({
         {isAdmin ? (
           <header className="dashboard-header"><div><span className="eyebrow">CONSOLE DOCUMENTAIRE</span><h1>{({overview:"Tableau de bord",documents:"Gestion documentaire",assistant:"Assistant IA"})[adminTab]}</h1><p>Bienvenue, {username}. Gérez votre espace documentaire.</p></div><span className="role-pill">Administrateur</span></header>
         ) : (
-          <header className="user-topbar"><div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div><div className="user-actions"><button type="button" className="library-toggle" aria-expanded={libraryOpen} aria-controls="documents" onClick={() => setLibraryOpen(v => !v)}>▤ Mes documents ({documents.length})</button><span className="user-name">{username}</span><button type="button" className="library-toggle" onClick={onLogout}>Déconnexion</button></div></header>
+          <header className="user-topbar"><div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div><div className="user-actions"><button type="button" className="library-toggle" disabled={loading || deleting} onClick={() => { setMessages([]); setQuestion(""); setLibraryOpen(false); }}>＋ Nouvelle conversation</button><button type="button" className="library-toggle" aria-expanded={libraryOpen} aria-controls="documents" onClick={() => setLibraryOpen(v => !v)}>▤ Mes documents ({documents.length})</button><span className="user-name">{username}</span><button type="button" className="library-toggle" onClick={onLogout}>Déconnexion</button></div></header>
         )}
         {isAdmin && adminTab === "overview" && (
           <section className="admin-overview">
@@ -337,7 +337,7 @@ export default function Dashboard({
         <aside className="documents-panel" id="documents" hidden={isAdmin ? adminTab !== "documents" : !libraryOpen}>
           {!isAdmin && <button type="button" className="library-toggle" onClick={() => setLibraryOpen(false)}>Fermer la bibliothèque ×</button>}
 
-          <h2>{isAdmin ? "Documents accessibles" : "Ma bibliothèque"}</h2>
+          <h2>{isAdmin ? "Bibliothèque documentaire" : "Ma bibliothèque"}</h2>
 
           <form onSubmit={uploadDocument}>
 
@@ -387,7 +387,7 @@ export default function Dashboard({
               className="document-item"
               key={document.document_id}
             >
-              <strong>{document.filename}</strong>
+              <strong className="document-name"><span className="file-kind">{(document.filename || "").split(".").pop().toUpperCase()}</span>{document.filename}</strong>
 
               <small>
                 {(document.size / 1024).toFixed(2)} Ko
@@ -424,7 +424,7 @@ export default function Dashboard({
           >
 
             {messages.length === 0 && (
-              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>{isAdmin ? "Interroger le corpus" : `Bonjour, ${username}.`}</h3><p>{isAdmin ? "Posez une question sur vos documents." : "Que souhaitez-vous découvrir dans vos documents aujourd’hui ?"}</p>{documents.length === 0 && <p className="empty-notice">Aucun document accessible affiché. Importez un fichier ou actualisez votre bibliothèque. <button type="button" onClick={() => { if (isAdmin) setAdminTab("documents"); else setLibraryOpen(true); }}>Mes documents</button></p>}<div className="suggestions">{["Résume mes documents", "Quels sont les points essentiels ?"].map(text => <button key={text} type="button" onClick={() => sendQuestion(text)} disabled={loading || deleting}>{text}</button>)}</div></div>
+              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>{isAdmin ? "Interroger le corpus" : `Bonjour, ${username}.`}</h3><p>{isAdmin ? "Posez une question sur vos documents." : "Que souhaitez-vous découvrir dans vos documents aujourd’hui ?"}</p>{documents.length === 0 && <p className="empty-notice">Aucun document accessible affiché. Importez un fichier ou actualisez votre bibliothèque. <button type="button" onClick={() => { if (isAdmin) setAdminTab("documents"); else setLibraryOpen(true); }}>Mes documents</button></p>}<div className="suggestions">{["Explique le Cloud Computing", "Quel est le rôle de Kubernetes ?", "Compare Docker et Kubernetes", "Résume mes documents"].map(text => <button key={text} type="button" onClick={() => sendQuestion(text)} disabled={loading || deleting}>{text}</button>)}</div></div>
             )}
 
             {messages.map((message, index) => (
