@@ -103,13 +103,13 @@ Ne pas relancer cette génération sur un environnement intégré existant : ell
 ### 5.3. Déploiement des dépendances et du moteur
 
 ```powershell
-kubectl --context $ctx -n $ns apply --dry-run=server --validate=strict -f k8s/qdrant.yaml -f k8s/ollama.yaml -f k8s/rag-engine.yaml
+kubectl --context $ctx -n $ns apply --dry-run=server --validate=strict -f k8s/qdrant.yaml -f k8s/ollama.yaml -f k8s/rag-configmap.yaml -f k8s/rag-engine.yaml
 kubectl --context $ctx -n $ns apply -f k8s/qdrant.yaml -f k8s/ollama.yaml
 kubectl --context $ctx -n $ns rollout status deployment/qdrant --timeout=300s
 kubectl --context $ctx -n $ns rollout status deployment/ollama --timeout=300s
 kubectl --context $ctx -n $ns exec deployment/ollama -- ollama pull qwen2.5:3b
 kubectl --context $ctx -n $ns exec deployment/ollama -- ollama list
-kubectl --context $ctx -n $ns apply -f k8s/rag-engine.yaml
+kubectl --context $ctx -n $ns apply -f k8s/rag-configmap.yaml -f k8s/rag-engine.yaml
 kubectl --context $ctx -n $ns rollout status deployment/rag-engine --timeout=360s
 kubectl --context $ctx -n $ns get deployments,pods,svc,pvc
 ```
@@ -272,3 +272,133 @@ Pour suspendre le cluster isolé sans supprimer ses ressources : `minikube stop 
 Le déploiement est mononœud et monoréplique, avec stockage local ; il ne fournit ni haute disponibilité ni sauvegarde distante. Les deux latences Kubernetes concernent une seule question synthétique et ne constituent pas un benchmark de charge. La moyenne Docker antérieure de 17,851 s sur six requêtes différentes n'est pas directement comparable. Les limites CPU/RAM et les délais devront être vérifiés avec les sept services actifs. Les tests de sécurité réseau ne couvrent pas les flux sortants ni l'ensemble des scénarios d'attaque.
 
 M3 doit intégrer les trois manifests sans dupliquer les services, harmoniser les secrets, conserver les policies communes, adapter la distribution des images au cluster cible et valider le parcours complet : upload, ingestion, indexation, question authentifiée, sources, révocation et suppression. La validation M2 est terminée sur son périmètre testé ; la validation globale, le commit et la publication de ces nouveaux fichiers restent des opérations distinctes.
+
+## Harmonisation avec le déploiement global
+
+Les paramètres non confidentiels du moteur RAG
+sont centralisés dans la ConfigMap rag-config.
+
+Les deux tokens internes restent dans le Secret rag-secret.
+
+### Configuration technique
+
+| Paramètre | Valeur |
+|---|---|
+| Namespace | rag-souverain |
+| Ollama | ollama/ollama:0.11.10 |
+| Modèle LLM | qwen2.5:3b |
+| Qdrant | qdrant/qdrant:v1.15.5 |
+| Service RAG | http://rag-engine:8001 |
+| Collection | documents |
+| Dimensions | 384 |
+| Timeout Ollama | 180 secondes |
+| Embeddings | CPU hors ligne |
+
+### Ordre de déploiement
+
+Appliquer la ConfigMap avant le Deployment RAG.
+
+```powershell
+kubectl --context rag-m2-k8s -n rag-souverain apply -f k8s/rag-configmap.yaml
+kubectl --context rag-m2-k8s -n rag-souverain apply -f k8s/rag-engine.yaml
+```
+
+Après modification de la ConfigMap, redémarrer le Deployment.
+
+```powershell
+kubectl --context rag-m2-k8s -n rag-souverain rollout restart deployment/rag-engine
+kubectl --context rag-m2-k8s -n rag-souverain rollout status deployment/rag-engine --timeout=300s
+```
+
+### Préparation du modèle Ollama
+
+```powershell
+kubectl --context rag-m2-k8s -n rag-souverain exec deployment/ollama -- ollama pull qwen2.5:3b
+kubectl --context rag-m2-k8s -n rag-souverain exec deployment/ollama -- ollama list
+```
+
+Les probes Ollama vérifient le serveur, mais pas la
+présence du modèle.
+
+Les images locales sont conservées pour Minikube.
+Le déploiement GHCR reste à coordonner avec M1 et M3.
+
+La synchronisation ingestion et la cohérence des
+secrets globaux restent à valider en intégration.
+
+## Validation multilingue et limites du modele
+
+Le moteur RAG prend en charge les questions en francais,
+en anglais et en arabe.
+
+Le modele de generation retenu est Qwen 2.5 3B,
+execute localement avec Ollama 0.11.10 sur CPU.
+Le modele d'embeddings reste multilingual-e5-small.
+
+### Correction terminologique arabe
+
+Le prompt arabe contient un glossaire technique pour
+Container, Containers, Deployment, Scaling, Cluster,
+Namespace et Container Image.
+
+Les termes techniques anglais peuvent etre conserves
+afin de limiter les traductions ambigues.
+
+Ce glossaire constitue uniquement une aide linguistique.
+Il ne doit pas introduire de connaissances absentes
+des passages documentaires autorises.
+
+Les instructions francaises et anglaises restent
+identiques a leurs versions precedentes.
+
+### Resultats de validation
+
+| Verification | Resultat |
+|---|---|
+| Non-regression du prompt multilingue | Reussie |
+| Preservation des instructions FR et EN | Reussie |
+| Preservation des consignes de securite | Reussie |
+| Encodage du message arabe | Correct |
+| Abstention arabe exacte avec Ollama | Reussie |
+| Temps de generation du test d'abstention | 18,362 s |
+
+Le test d'abstention utilise une question sur la capitale
+du Japon et un passage documentaire relatif a Kubernetes.
+Le modele retourne exactement le message d'insuffisance
+des informations documentaires.
+
+### Limites observees
+
+Les premiers essais de generation arabe ont presente
+des erreurs de traduction technique et des melanges
+de langues, malgre les consignes terminologiques.
+
+Un probleme d'encodage PowerShell a egalement affecte
+la transmission du premier diagnostic.
+
+La transmission du code en Base64 a permis de corriger
+ce probleme et de valider l'abstention arabe.
+
+La qualite semantique des traductions techniques doit
+encore etre reevaluee avec un encodage correct et un
+corpus documentaire reel.
+
+La prise en charge multilingue ne constitue donc pas
+une garantie de traduction technique parfaite.
+
+Le modele actuel est conserve pour limiter les besoins
+en ressources et maintenir la compatibilite du deploiement.
+
+Aucun service externe de traduction ou de generation
+n'est ajoute.
+
+### Perimetre de validation
+
+Les tests cibles utilisent des passages synthetiques
+et le modele Ollama reel deploye dans Kubernetes.
+
+Ils ne constituent pas une validation complete du
+pipeline ingestion, indexation, recherche et generation.
+
+La validation globale E2E reste a effectuer avec
+les composants des trois membres du projet.

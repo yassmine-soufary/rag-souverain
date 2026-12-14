@@ -54,12 +54,11 @@ spec:
             - name: http
               containerPort: 8001
 
-          env:
-            - name: RAG_HOST
-              value: "0.0.0.0"
+          envFrom:
+            - configMapRef:
+                name: rag-config
 
-            - name: RAG_PORT
-              value: "8001"
+          env:
 
             - name: RAG_BACKEND_TOKEN
               valueFrom:
@@ -72,39 +71,6 @@ spec:
                 secretKeyRef:
                   name: rag-secret
                   key: RAG_INGESTION_TOKEN
-
-            - name: QDRANT_URL
-              value: "http://qdrant:6333"
-
-            - name: QDRANT_COLLECTION
-              value: "documents"
-
-            - name: QDRANT_TIMEOUT
-              value: "30"
-
-            - name: OLLAMA_BASE_URL
-              value: "http://ollama:11434"
-
-            - name: OLLAMA_MODEL
-              value: "qwen2.5:3b"
-
-            - name: OLLAMA_TIMEOUT
-              value: "180"
-
-            - name: RAG_STATE_DB
-              value: "/app/data/state/revisions.sqlite3"
-
-            - name: HF_HUB_OFFLINE
-              value: "1"
-
-            - name: TRANSFORMERS_OFFLINE
-              value: "1"
-
-            - name: EMBEDDING_LOCAL_ONLY
-              value: "true"
-
-            - name: CUDA_VISIBLE_DEVICES
-              value: ""
 
           volumeMounts:
             - name: rag-state-storage
