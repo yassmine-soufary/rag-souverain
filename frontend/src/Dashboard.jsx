@@ -1,5 +1,5 @@
 import "./rag.css";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import api from "./api";
 import DeleteDocumentButton from "./components/DeleteDocumentButton";
 import { deleteDocument } from "./services/documentService";
@@ -78,6 +78,8 @@ export default function Dashboard({
   token,
   onLogout,
 }) {
+  const requestPending = useRef(false);
+  const messagesRef = useRef(null);
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
   const [file, setFile] = useState(null);
@@ -141,12 +143,10 @@ export default function Dashboard({
     }
   };
 
-  const sendQuestion = async (event) => {
-    event.preventDefault();
-
-    if (!question.trim() || loading || deleting) return;
-
-    const currentQuestion = question.trim();
+  const sendQuestion = async (text) => {
+    const currentQuestion = text.trim();
+    if (!currentQuestion || requestPending.current || deleting) return;
+    requestPending.current = true;
 
     setQuestion("");
     setLoading(true);
@@ -177,7 +177,7 @@ export default function Dashboard({
         ...previous,
         {
           role: "assistant",
-          content: response.data.answer,
+          content: typeof response.data.answer === "string" && response.data.answer.trim() ? response.data.answer : "Le serveur a retourné une réponse vide.",
           sources: Array.isArray(response.data.sources)
             ? response.data.sources
             : [],
@@ -208,6 +208,7 @@ export default function Dashboard({
       }
 
     } finally {
+      requestPending.current = false;
       setLoading(false);
     }
   };
@@ -283,35 +284,49 @@ export default function Dashboard({
 
 
   const isAdmin = username.trim().toLowerCase() === "admin";
+  const [adminTab, setAdminTab] = useState("overview");
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  useEffect(() => {
+    const panel = messagesRef.current;
+    if (panel) panel.scrollTop = panel.scrollHeight;
+  }, [messages, loading, adminTab, libraryOpen]);
+  const questionCount = messages.filter(m => m.role === "user").length;
+  const sourceCount = messages.reduce((sum, m) => sum + (m.sources?.length || 0), 0);
 
   return (
     <div className={`dashboard ${isAdmin ? "theme-admin" : "theme-user"}`}>
-      <nav className="workspace-nav" aria-label="Navigation principale">
-        <div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div>
-        <span className="nav-label">ESPACE DE TRAVAIL</span>
-        <a href="#overview">Vue générale</a>
-        <a href="#documents">Documents</a>
-        <a href="#assistant">Assistant IA</a>
-        <div className="nav-bottom"><span>Session : {username}</span><button onClick={onLogout}>Déconnexion</button></div>
-      </nav>
+      {isAdmin ? (
+        <nav className="workspace-nav" aria-label="Navigation administration">
+          <div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div>
+          <span className="nav-label">CONSOLE ADMIN</span>
+          {[["overview", "▦  Vue générale"], ["documents", "▤  Documents"], ["assistant", "✦  Assistant IA"]].map(([id,label]) => (
+            <button type="button" key={id} className={`nav-tab ${adminTab === id ? "selected" : ""}`} aria-pressed={adminTab === id} onClick={() => setAdminTab(id)}>{label}</button>
+          ))}
+          <div className="nav-bottom"><span>Session : {username}</span><button onClick={onLogout}>Déconnexion</button></div>
+        </nav>
+      ) : null}
       <div className="workspace-main">
+        {isAdmin ? (
+          <header className="dashboard-header"><div><span className="eyebrow">CONSOLE DOCUMENTAIRE</span><h1>{({overview:"Tableau de bord",documents:"Gestion documentaire",assistant:"Assistant IA"})[adminTab]}</h1><p>Bienvenue, {username}. Gérez votre espace documentaire.</p></div><span className="role-pill">Administrateur</span></header>
+        ) : (
+          <header className="user-topbar"><div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div><div className="user-actions"><button type="button" className="library-toggle" aria-expanded={libraryOpen} aria-controls="documents" onClick={() => setLibraryOpen(v => !v)}>▤ Mes documents ({documents.length})</button><span className="user-name">{username}</span><button type="button" className="library-toggle" onClick={onLogout}>Déconnexion</button></div></header>
+        )}
+        {isAdmin && adminTab === "overview" && (
+          <section className="admin-overview">
+            <div className="overview-cards" aria-label="Résumé de la session">
+              <div><span>Documents accessibles</span><strong>{documents.length}</strong><small>Corpus de votre session</small></div>
+              <div><span>Questions posées</span><strong>{questionCount}</strong><small>Conversation actuelle</small></div>
+              <div><span>Sources retournées</span><strong>{sourceCount}</strong><small>Occurrences dans les réponses</small></div>
+            </div>
+            <div className="admin-actions"><article><span className="assistant-mark">▤</span><h2>Gestion documentaire</h2><p>Importer et consulter les fichiers auxquels vous avez accès.</p><button onClick={() => setAdminTab("documents")}>Ouvrir les documents →</button></article><article><span className="assistant-mark">✦</span><h2>Assistant documentaire</h2><p>Interroger votre corpus et consulter les sources retournées.</p><button onClick={() => setAdminTab("assistant")}>Ouvrir l’assistant →</button></article></div>
+            <section className="admin-session"><h2>Session et sécurité</h2><p>Compte connecté : <strong>{username}</strong></p><p>Accès authentifié par JWT. Les permissions documentaires sont contrôlées par le serveur.</p><p>Suppression documentaire : {deletionEnabled ? "activée dans l’interface (sous réserve des permissions serveur)" : "désactivée dans l’interface"}.</p></section>
+          </section>
+        )}
+        <main className={`dashboard-content ${isAdmin ? "admin-content" : "user-content"}`} hidden={isAdmin && adminTab === "overview"}>
+        <aside className="documents-panel" id="documents" hidden={isAdmin ? adminTab !== "documents" : !libraryOpen}>
+          {!isAdmin && <button type="button" className="library-toggle" onClick={() => setLibraryOpen(false)}>Fermer la bibliothèque ×</button>}
 
-      <header className="dashboard-header" id="overview">
-        <div><span className="eyebrow">ESPACE DOCUMENTAIRE</span>
-          <h1>{isAdmin ? "Tableau de bord" : "Mon espace de connaissances"}</h1>
-          <p>Bienvenue, {username}. Interrogez les documents auxquels vous avez accès.</p>
-        </div>
-        <span className="role-pill">{isAdmin ? "Administrateur" : "Utilisateur"}</span>
-      </header>
-      <section className="overview-cards" aria-label="Résumé">
-        <div><span>Documents accessibles</span><strong>{documents.length}</strong><small>Corpus de votre session</small></div>
-        <div><span>Questions posées</span><strong>{messages.filter(m => m.role === "user").length}</strong><small>Conversation actuelle</small></div>
-        <div><span>Session</span><strong className="session-value">Authentifiée</strong><small>Accès par JWT</small></div>
-      </section>
-      <main className="dashboard-content">
-        <aside className="documents-panel" id="documents">
-
-          <h2>Mes documents</h2>
+          <h2>{isAdmin ? "Documents accessibles" : "Ma bibliothèque"}</h2>
 
           <form onSubmit={uploadDocument}>
 
@@ -377,17 +392,18 @@ export default function Dashboard({
         </aside>
 
 
-        <section className="chat-panel" id="assistant">
+        <section className="chat-panel" id="assistant" hidden={isAdmin && adminTab !== "assistant"}>
 
-          <div className="chat-heading"><span className="assistant-mark">✦</span><div><h2>Assistant IA</h2><small>Recherche et réponses avec sources</small></div></div>
+          <div className="chat-heading"><span className="assistant-mark">✦</span><div><h2>Assistant IA</h2><small>Recherche et réponses avec sources</small></div><button type="button" className="new-chat" disabled={loading || deleting} onClick={() => { setMessages([]); setQuestion(""); }}>+ Nouvelle conversation</button></div>
 
           <div
             className="messages"
+            ref={messagesRef}
             aria-live="polite"
           >
 
             {messages.length === 0 && (
-              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>Comment puis-je vous aider ?</h3><p>Posez une question sur vos documents.</p><div className="suggestions">{["Résume mes documents", "Quels sont les points essentiels ?"].map(text => <button key={text} type="button" onClick={() => setQuestion(text)} disabled={loading || deleting}>{text}</button>)}</div></div>
+              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>{isAdmin ? "Interroger le corpus" : `Bonjour, ${username}.`}</h3><p>{isAdmin ? "Posez une question sur vos documents." : "Que souhaitez-vous découvrir dans vos documents aujourd’hui ?"}</p>{documents.length === 0 && <p className="empty-notice">Aucun document accessible affiché. Importez un fichier ou actualisez votre bibliothèque. <button type="button" onClick={() => { if (isAdmin) setAdminTab("documents"); else setLibraryOpen(true); }}>Mes documents</button></p>}<div className="suggestions">{["Résume mes documents", "Quels sont les points essentiels ?"].map(text => <button key={text} type="button" onClick={() => sendQuestion(text)} disabled={loading || deleting}>{text}</button>)}</div></div>
             )}
 
             {messages.map((message, index) => (
@@ -449,9 +465,8 @@ export default function Dashboard({
             ))}
 
             {loading && (
-              <p className="rag-loading">
-                Recherche dans vos documents et
-                génération de la réponse...
+              <p className="rag-loading" role="status">
+                Recherche et génération en cours… Le moteur local peut prendre plusieurs minutes.
               </p>
             )}
 
@@ -460,7 +475,7 @@ export default function Dashboard({
 
           <form
             className="chat-form"
-            onSubmit={sendQuestion}
+            onSubmit={(event) => { event.preventDefault(); sendQuestion(question); }}
           >
 
             <input
@@ -476,6 +491,7 @@ export default function Dashboard({
             />
 
             <button
+              type="submit"
               disabled={loading || deleting || !question.trim()}
             >
               {loading ? "Recherche..." : "Envoyer"}
