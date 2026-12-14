@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 import os
 import sqlite3
 
@@ -8,6 +8,9 @@ from minio.error import MinioException
 from urllib3.exceptions import HTTPError
 
 from app.security import get_current_user
+from app.services.permissions import get_revocation
+from app.services.minio_client import get_document_metadata
+from minio.error import S3Error
 
 from app.services.document_service import (
     delete_owned_document
@@ -25,6 +28,9 @@ def delete_document(
     username: str = Depends(get_current_user)
 ):
 
+    if username != "admin":
+        raise HTTPException(status_code=403, detail="Administration requise")
+
     if os.getenv(
         "DOCUMENT_DELETE_ENABLED",
         "false"
@@ -40,10 +46,20 @@ def delete_document(
 
     try:
 
-        deleted = delete_owned_document(
-            document_id,
-            username
-        )
+        existing = get_revocation(document_id)
+        if existing:
+            owner = existing["owner_id"]
+        else:
+            try:
+                metadata = get_document_metadata(document_id)
+            except S3Error as error:
+                if error.code in ("NoSuchKey", "NoSuchObject", "NotFound"):
+                    raise HTTPException(status_code=404, detail="Document introuvable")
+                raise
+            owner = metadata.get("owner_id") if metadata else None
+        if not owner:
+            raise HTTPException(status_code=404, detail="Document introuvable")
+        deleted = delete_owned_document(document_id, owner)
 
         if not deleted:
 

@@ -54,7 +54,8 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
 
         username = payload.get("sub")
 
-        if not username:
+        from app.users import users
+        if not isinstance(username, str) or username not in users:
             raise ValueError("Utilisateur invalide")
 
         return username

@@ -1,9 +1,8 @@
-﻿
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.schemas import HealthResponse
-from app.routers import documents, auth, rag, deletion
+from app.routers import documents, auth, rag, deletion, access, preview
 from app.security import get_current_user
 
 
@@ -37,6 +36,8 @@ app.include_router(
 app.include_router(rag.router)
 
 app.include_router(deletion.router)
+app.include_router(access.router)
+app.include_router(preview.router)
 
 
 @app.get("/")

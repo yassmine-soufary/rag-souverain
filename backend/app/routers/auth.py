@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 
-from app.users import authenticate_user
+from app.users import authenticate_user, users
 from app.security import create_access_token, get_current_user
 
 router = APIRouter(tags=["Authentication"])
@@ -31,4 +31,6 @@ def login(form_data: OAuth2PasswordRequestForm = Depends()):
 
 @router.get("/me")
 def me(username: str = Depends(get_current_user)):
-    return {"username": username}
+    if username not in users:
+        raise HTTPException(status_code=401, detail="Utilisateur inconnu")
+    return {"username": username, "role": users[username]["role"]}

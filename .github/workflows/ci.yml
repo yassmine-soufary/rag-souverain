@@ -27,6 +27,7 @@ jobs:
       SECRET_KEY: test-only-secret-not-for-production
       ADMIN_PASSWORD: test-admin-password
       USER1_PASSWORD: test-user-password
+      USER2_PASSWORD: ci-user2-test-password
       RAG_INTERNAL_TOKEN: test-internal-token
       DOCUMENT_DELETE_ENABLED: "false"
 
