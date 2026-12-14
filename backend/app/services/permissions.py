@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sqlite3
 
 from pathlib import Path
@@ -42,6 +42,10 @@ def database():
             )
         """)
 
+        connection.execute("""CREATE TABLE IF NOT EXISTS document_grants (
+            document_id TEXT NOT NULL, username TEXT NOT NULL,
+            PRIMARY KEY(document_id, username)
+        )""")
         yield connection
 
         connection.commit()
@@ -150,3 +154,21 @@ def update_revocation_status(document_id, status):
             SET status = ?
             WHERE document_id = ?
         """, (status, document_id))
+
+
+def granted_ids(username):
+    with database() as connection:
+        return {row[0] for row in connection.execute("SELECT document_id FROM document_grants WHERE username = ?", (username,))}
+
+
+def document_grants(document_id):
+    with database() as connection:
+        return [row[0] for row in connection.execute("SELECT username FROM document_grants WHERE document_id = ? ORDER BY username", (document_id,))]
+
+
+def set_grant(document_id, username, allowed):
+    with database() as connection:
+        if allowed:
+            connection.execute("INSERT OR IGNORE INTO document_grants(document_id, username) VALUES (?, ?)", (document_id, username))
+        else:
+            connection.execute("DELETE FROM document_grants WHERE document_id = ? AND username = ?", (document_id, username))

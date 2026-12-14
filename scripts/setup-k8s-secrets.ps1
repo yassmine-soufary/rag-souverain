@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $root = Split-Path $PSScriptRoot -Parent
 $envPath = Join-Path $root ".env"
@@ -81,5 +81,15 @@ Apply-Secret "rag-secret" @{
     RAG_INGESTION_TOKEN = $ingestionToken
 }
 
+Apply-Secret "backend-secret" @{
+    MINIO_ROOT_USER = $minioUser
+    MINIO_ROOT_PASSWORD = $minioPassword
+    JWT_SECRET_KEY = (Get-RequiredValue "JWT_SECRET_KEY")
+    ADMIN_PASSWORD = (Get-RequiredValue "ADMIN_PASSWORD")
+    USER1_PASSWORD = (Get-RequiredValue "USER1_PASSWORD")
+    USER2_PASSWORD = (Get-RequiredValue "USER2_PASSWORD")
+    RAG_INTERNAL_TOKEN = $backendToken
+}
+
 Write-Host "Integration secrets configured successfully."
-Write-Host "Existing backend-secret preserved."
+Write-Host "Backend secret configured successfully."

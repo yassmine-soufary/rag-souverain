@@ -78,11 +78,42 @@ export default function Dashboard({
   token,
   onLogout,
 }) {
+  const openSource = async (source, page) => {
+    const filename = source.filename || "document";
+    const extension = filename.split(".").pop().toLowerCase();
+    const viewer = extension !== "docx" ? window.open("about:blank", "_blank") : null;
+    if (extension !== "docx" && !viewer) { setStatus("Autorisez les fenêtres contextuelles."); return; }
+    if (viewer) { viewer.opener = null; viewer.document.body.textContent = "Chargement du document…"; }
+    try {
+      const response = await api.get(`/documents/${encodeURIComponent(source.document_id)}/content`, {
+        headers: { Authorization: `Bearer ${token}` }, responseType: "blob", timeout: 30000
+      });
+      const type = extension === "pdf" ? "application/pdf" : extension === "txt" ? "text/plain" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      const url = URL.createObjectURL(new Blob([response.data], { type }));
+      if (viewer) {
+        viewer.location.replace(url + (extension === "pdf" && page ? `#page=${page}` : ""));
+        const timer = window.setInterval(() => { if (viewer.closed) { URL.revokeObjectURL(url); window.clearInterval(timer); } }, 1000);
+      } else {
+        const link = document.createElement("a"); link.href = url; link.download = filename;
+        document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+    } catch (error) {
+      if (viewer) { viewer.document.body.textContent = "Document inaccessible ou service indisponible."; }
+      if (error.response?.status === 401) onLogout();
+      else setStatus("Impossible de consulter cette source. Vérifiez vos droits.");
+    }
+  };
+
   const requestPending = useRef(false);
   const messagesRef = useRef(null);
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
-  const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
+  const [capabilities, setCapabilities] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [grants, setGrants] = useState({});
+  const [permissionBusy, setPermissionBusy] = useState(false);
   const [documents, setDocuments] = useState([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
@@ -119,7 +150,31 @@ export default function Dashboard({
   }, [loadDocuments]);
 
 
-  const deletionEnabled = import.meta.env.VITE_DOCUMENT_DELETE_ENABLED === "true";
+  const deletionEnabled = capabilities?.can_delete === true;
+  useEffect(() => {
+    const headers = { Authorization: `Bearer ${token}` };
+    api.get("/capabilities", {headers}).then(r => setCapabilities(r.data)).catch(e => { if(e.response?.status === 401) onLogout(); else setStatus("Impossible de charger les droits."); });
+  }, [token, onLogout]);
+  const loadPermissions = async (documentId) => {
+    setPermissionBusy(true);
+    try {
+      const headers = {Authorization: `Bearer ${token}`};
+      const [u, p] = await Promise.all([api.get("/admin/users", {headers}), api.get(`/admin/documents/${encodeURIComponent(documentId)}/permissions`, {headers})]);
+      setMembers(u.data.filter(m => m.role === "user"));
+      setGrants(old => ({...old, [documentId]: p.data}));
+    } catch(e) { if(e.response?.status === 401) onLogout(); else setStatus(getErrorMessage(e, "Erreur de permissions.")); }
+    finally { setPermissionBusy(false); }
+  };
+  const changePermission = async (documentId, username, allowed) => {
+    setPermissionBusy(true);
+    try {
+      const r = await api.put(`/admin/documents/${encodeURIComponent(documentId)}/permissions`, {username, allowed}, {headers:{Authorization:`Bearer ${token}`}});
+      setGrants(old => ({...old, [documentId]: r.data}));
+      setStatus("Permissions mises à jour.");
+      setMessages([]);
+    } catch(e) { if(e.response?.status === 401) onLogout(); else setStatus(getErrorMessage(e, "Erreur de permissions.")); }
+    finally { setPermissionBusy(false); }
+  };
   const [deleting, setDeleting] = useState(false);
 
   const handleDelete = async (documentId) => {
@@ -216,74 +271,30 @@ export default function Dashboard({
 
   const uploadDocument = async (event) => {
     event.preventDefault();
-
-    if (!file || uploading || deleting) return;
-
+    if (!files.length || uploading || deleting || !capabilities?.can_upload) return;
     const form = event.currentTarget;
-
-    const extension = file.name
-      .split(".")
-      .pop()
-      .toLowerCase();
-
-    if (!["pdf", "docx", "txt"].includes(extension)) {
-      setStatus("Format de fichier non autorisé.");
-      return;
-    }
-
-    if (file.size === 0) {
-      setStatus("Le fichier est vide.");
-      return;
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      setStatus("Le fichier dépasse la limite de 10 Mo.");
-      return;
-    }
-
     setUploading(true);
-    setStatus("");
-
-    const formData = new FormData();
-
-    formData.append("file", file);
-
+    const results = [];
+    const failed = [];
     try {
-      await api.post("/upload", formData, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      setStatus(
-        "Document importé avec succès. " +
-        "Son indexation peut prendre un moment."
-      );
-
-      setFile(null);
-      form.reset();
-
-      await loadDocuments();
-
-    } catch (error) {
-      if (error.response?.status === 401) {
-        onLogout();
-      } else {
-        setStatus(
-          getErrorMessage(
-            error,
-            "Erreur d'importation."
-          )
-        );
+      for (const file of files) {
+        try {
+          if (!/\.(pdf|docx|txt)$/i.test(file.name) || !file.size || file.size > 10*1024*1024) throw new Error("Format ou taille invalide");
+          const data = new FormData(); data.append("file", file);
+          await api.post("/upload", data, {headers:{Authorization:`Bearer ${token}`}, timeout:60000});
+          results.push(`${file.name}: importé`);
+        } catch(e) {
+          failed.push(file);
+          results.push(`${file.name}: ${getErrorMessage(e, e.response ? "Importation refusée" : "Échec ou résultat incertain : actualiser avant de réessayer")}`);
+          if(e.response?.status === 401) { onLogout(); return; }
+        }
+        setStatus(results.join(" | "));
       }
-
-    } finally {
-      setUploading(false);
-    }
+      setFiles(failed); form.reset(); await loadDocuments();
+    } finally { setUploading(false); }
   };
 
-
-  const isAdmin = username.trim().toLowerCase() === "admin";
+  const isAdmin = capabilities?.role === "admin";
   const [adminTab, setAdminTab] = useState("overview");
   const [libraryOpen, setLibraryOpen] = useState(false);
   useEffect(() => {
@@ -309,7 +320,7 @@ export default function Dashboard({
         {isAdmin ? (
           <header className="dashboard-header"><div><span className="eyebrow">CONSOLE DOCUMENTAIRE</span><h1>{({overview:"Tableau de bord",documents:"Gestion documentaire",assistant:"Assistant IA"})[adminTab]}</h1><p>Bienvenue, {username}. Gérez votre espace documentaire.</p></div><span className="role-pill">Administrateur</span></header>
         ) : (
-          <header className="user-topbar"><div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div><div className="user-actions"><button type="button" className="library-toggle" aria-expanded={libraryOpen} aria-controls="documents" onClick={() => setLibraryOpen(v => !v)}>▤ Mes documents ({documents.length})</button><span className="user-name">{username}</span><button type="button" className="library-toggle" onClick={onLogout}>Déconnexion</button></div></header>
+          <header className="user-topbar"><div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div><div className="user-actions"><button type="button" className="library-toggle" disabled={loading || deleting} onClick={() => { setMessages([]); setQuestion(""); setLibraryOpen(false); }}>＋ Nouvelle conversation</button><button type="button" className="library-toggle" aria-expanded={libraryOpen} aria-controls="documents" onClick={() => setLibraryOpen(v => !v)}>▤ Mes documents ({documents.length})</button><span className="user-name">{username}</span><button type="button" className="library-toggle" onClick={onLogout}>Déconnexion</button></div></header>
         )}
         {isAdmin && adminTab === "overview" && (
           <section className="admin-overview">
@@ -326,22 +337,23 @@ export default function Dashboard({
         <aside className="documents-panel" id="documents" hidden={isAdmin ? adminTab !== "documents" : !libraryOpen}>
           {!isAdmin && <button type="button" className="library-toggle" onClick={() => setLibraryOpen(false)}>Fermer la bibliothèque ×</button>}
 
-          <h2>{isAdmin ? "Documents accessibles" : "Ma bibliothèque"}</h2>
+          <h2>{isAdmin ? "Bibliothèque documentaire" : "Ma bibliothèque"}</h2>
 
           <form onSubmit={uploadDocument}>
 
             <input
               type="file"
+              multiple
               aria-label="Choisir un document"
               accept=".pdf,.docx,.txt"
               disabled={uploading || deleting}
               onChange={(event) =>
-                setFile(event.target.files[0] || null)
+                setFiles(Array.from(event.target.files || []))
               }
             />
 
-            <button disabled={!file || uploading || deleting}>
-              {uploading ? "Importation..." : "Importer"}
+            <button disabled={!files.length || uploading || deleting || !capabilities?.can_upload}>
+              {uploading ? "Importation..." : `Importer (${files.length})`}
             </button>
 
           </form>
@@ -375,17 +387,26 @@ export default function Dashboard({
               className="document-item"
               key={document.document_id}
             >
-              <strong>{document.filename}</strong>
+              <strong className="document-name"><span className="file-kind">{(document.filename || "").split(".").pop().toUpperCase()}</span>{document.filename}</strong>
 
               <small>
                 {(document.size / 1024).toFixed(2)} Ko
               </small>
-              <DeleteDocumentButton
+              {isAdmin && <div className="permission-controls">
+                <small>Propriétaire : {document.owner_id}</small>
+                <button type="button" disabled={permissionBusy} onClick={() => loadPermissions(document.document_id)}>Gérer les accès</button>
+                {grants[document.document_id] && members.map(member => {
+                  const info = grants[document.document_id];
+                  const owner = info.owner_id === member.username;
+                  return <label key={member.username} style={{display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={owner || info.granted_users.includes(member.username)} disabled={owner || permissionBusy} onChange={e => changePermission(document.document_id,member.username,e.target.checked)}/>{member.username}{owner ? " (propriétaire)" : ""}</label>;
+                })}
+              </div>}
+              {isAdmin && <DeleteDocumentButton
                 documentId={document.document_id}
                 filename={document.filename}
                 onDelete={handleDelete}
                 enabled={deletionEnabled && !loading && !uploading && !deleting}
-              />
+              />}
             </div>
           ))}
 
@@ -403,7 +424,7 @@ export default function Dashboard({
           >
 
             {messages.length === 0 && (
-              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>{isAdmin ? "Interroger le corpus" : `Bonjour, ${username}.`}</h3><p>{isAdmin ? "Posez une question sur vos documents." : "Que souhaitez-vous découvrir dans vos documents aujourd’hui ?"}</p>{documents.length === 0 && <p className="empty-notice">Aucun document accessible affiché. Importez un fichier ou actualisez votre bibliothèque. <button type="button" onClick={() => { if (isAdmin) setAdminTab("documents"); else setLibraryOpen(true); }}>Mes documents</button></p>}<div className="suggestions">{["Résume mes documents", "Quels sont les points essentiels ?"].map(text => <button key={text} type="button" onClick={() => sendQuestion(text)} disabled={loading || deleting}>{text}</button>)}</div></div>
+              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>{isAdmin ? "Interroger le corpus" : `Bonjour, ${username}.`}</h3><p>{isAdmin ? "Posez une question sur vos documents." : "Que souhaitez-vous découvrir dans vos documents aujourd’hui ?"}</p>{documents.length === 0 && <p className="empty-notice">Aucun document accessible affiché. Importez un fichier ou actualisez votre bibliothèque. <button type="button" onClick={() => { if (isAdmin) setAdminTab("documents"); else setLibraryOpen(true); }}>Mes documents</button></p>}<div className="suggestions">{["Explique le Cloud Computing", "Quel est le rôle de Kubernetes ?", "Compare Docker et Kubernetes", "Résume mes documents"].map(text => <button key={text} type="button" onClick={() => sendQuestion(text)} disabled={loading || deleting}>{text}</button>)}</div></div>
             )}
 
             {messages.map((message, index) => (
@@ -448,9 +469,15 @@ export default function Dashboard({
                             {source.filename}
                           </strong>
 
-                          <small>
-                            {formatPages(source)}
-                          </small>
+                          <small>{formatPages(source)}</small>
+                          {(() => {
+                            const isPdf = /\.pdf$/i.test(source.filename || "");
+                            const candidates = Array.isArray(source.pages) && source.pages.length ? source.pages : [source.page_start ?? source.page];
+                            const pages = [...new Set(candidates.filter(p => Number.isInteger(p) && p > 0))];
+                            return isPdf && pages.length ? pages.map(page => (
+                              <button type="button" key={page} onClick={() => openSource(source, page)}>Ouvrir page {page}</button>
+                            )) : <button type="button" onClick={() => openSource(source)}>{/\.docx$/i.test(source.filename || "") ? "Télécharger le document" : "Ouvrir le document"}</button>;
+                          })()}
 
                         </div>
                       )

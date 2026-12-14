@@ -20,6 +20,10 @@ users = {
 }
 
 
+if os.getenv("USER2_PASSWORD"):
+    users["user2"] = {"username": "user2", "hashed_password": hash_password(os.environ["USER2_PASSWORD"]), "role": "user"}
+
+
 def authenticate_user(username: str, password: str):
     user = users.get(username)
 

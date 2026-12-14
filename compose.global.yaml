@@ -154,6 +154,7 @@ services:
 
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Required}
       USER1_PASSWORD: ${USER1_PASSWORD:?Required}
+      USER2_PASSWORD: ${USER2_PASSWORD:?Required}
 
       RAG_API_URL: http://rag-engine:8001
       RAG_INTERNAL_TOKEN: ${BACKEND_RAG_TOKEN:?Required}

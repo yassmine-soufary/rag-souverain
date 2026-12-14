@@ -1,4 +1,3 @@
-
 import os
 from io import BytesIO
 from pathlib import Path
@@ -188,6 +187,8 @@ def list_user_documents(owner_id):
     if not owner_id:
         raise ValueError("Proprietaire obligatoire")
 
+    from app.services.permissions import granted_ids
+    grants = granted_ids(owner_id) if owner_id != "admin" else set()
     documents = []
 
     for storage_key in list_documents():
@@ -195,14 +196,17 @@ def list_user_documents(owner_id):
         metadata = get_document_metadata(storage_key)
 
         if (
-            metadata["owner_id"] == owner_id
+            (owner_id == "admin" or metadata["owner_id"] == owner_id or metadata["document_id"] in grants)
+            and metadata["owner_id"]
+            and metadata["document_id"] == storage_key
             and metadata["document_id"]
             and metadata["filename"]
         ):
             documents.append({
                 "document_id": metadata["document_id"],
                 "filename": metadata["filename"],
-                "size": metadata["size"]
+                "size": metadata["size"],
+                "owner_id": metadata["owner_id"]
             })
 
     return documents

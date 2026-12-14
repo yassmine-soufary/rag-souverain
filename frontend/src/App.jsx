@@ -56,7 +56,7 @@ function App() {
         <span className="eyebrow">RAG SOUVERAIN / APPLICATION & CLOUD</span>
         <h2>Vos connaissances.<br />Votre contrôle.</h2>
         <p>Interrogez vos documents dans un espace de travail conçu pour la maîtrise des données.</p>
-        <div className="login-features"><span>Recherche documentaire</span><span>Sources vérifiables</span><span>Accès authentifié</span></div>
+        <div className="cloud-visual" aria-hidden="true"><div className="cloud-orbit orbit-a"/><div className="cloud-orbit orbit-b"/><div className="cloud-orbit orbit-c"/><div className="cloud-core">RAG</div><span className="cloud-node node-a">MinIO</span><span className="cloud-node node-b">FastAPI</span><span className="cloud-node node-c">Qdrant</span><span className="cloud-node node-d">Ollama</span></div><div className="login-features"><span>Recherche documentaire</span><span>Sources vérifiables</span><span>Accès authentifié</span></div>
       </section>
       <form className="login-card" onSubmit={handleLogin}>
         <span className="eyebrow">ESPACE DE CONNEXION</span>

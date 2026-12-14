@@ -55,6 +55,7 @@ jobs:
             --from-literal=SECRET_KEY=test-only-secret \
             --from-literal=ADMIN_PASSWORD=test-admin-password \
             --from-literal=USER1_PASSWORD=test-user-password \
+            --from-literal=USER2_PASSWORD=ci-user2-test-password \
             --from-literal=RAG_INTERNAL_TOKEN=test-token
 
       - name: Deploy MinIO
