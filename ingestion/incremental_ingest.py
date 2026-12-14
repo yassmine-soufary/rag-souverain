@@ -1,3 +1,4 @@
+
 import hashlib
 import json
 import os
@@ -7,7 +8,6 @@ from tempfile import NamedTemporaryFile
 
 
 SCHEMA_VERSION = 1
-
 
 
 def atomic_json(path, value):
@@ -79,7 +79,6 @@ def atomic_json(path, value):
             tmp.unlink()
 
 
-
 def read_manifest(path):
     if not path.exists():
         return {"schema_version": SCHEMA_VERSION, "pipeline": None,
@@ -107,94 +106,129 @@ def synchronize(output_dir, pipeline, list_keys, read_metadata,
     chunks_path = output_dir / 'chunks.json'
     old = read_manifest(manifest_path)
     previous = old['documents']
+
     # Construire un snapshot complet avant toute suppression.
     keys = sorted(set(list_keys()))
     metadata = {key: read_metadata(key) for key in keys}
     new = {}
+
     stats = dict(added=0, updated=0, unchanged=0, deleted=0,
                  skipped=0, failed=0)
+
     stats['deleted'] = len(set(previous) - set(keys))
+
     for key in keys:
         meta = metadata[key]
+
         if not is_valid(meta) or meta.get('storage_key') != key:
             stats['skipped'] += 1
             print('[SKIP]', key)
             continue
+
         signature = fingerprint(meta)
         entry = previous.get(key)
+
         if (entry is not None and old['pipeline'] == pipeline
                 and entry['fingerprint'] == signature):
             new[key] = entry
             stats['unchanged'] += 1
             continue
+
         try:
             chunks = process(key, meta)
+
             # Detecter un changement survenu pendant le traitement.
             if fingerprint(read_metadata(key)) != signature:
                 raise RuntimeError('Document modifie pendant le traitement')
+
             for chunk in chunks:
                 if (chunk['document_id'] != meta['document_id']
                         or chunk['owner_id'] != meta['owner_id']
                         or chunk['collection'] != meta['collection']):
                     raise ValueError('Metadonnees du chunk incoherentes')
+
         except Exception as exc:
             # Ne pas republier des chunks potentiellement obsoletes.
             stats['failed'] += 1
             print('[ERROR]', key, type(exc).__name__, str(exc))
             continue
+
         new[key] = {'fingerprint': signature, 'metadata': meta,
                     'chunks': chunks}
+
         action = 'updated' if entry is not None else 'added'
         stats[action] += 1
         print('[OK]', action, key)
+
     chunks = [c for key in sorted(new) for c in new[key]['chunks']]
     ids = [c['chunk_id'] for c in chunks]
+
     if len(ids) != len(set(ids)):
         raise ValueError('Identifiants de chunks dupliques')
+
     state = {'schema_version': SCHEMA_VERSION, 'pipeline': pipeline,
              'documents': new}
+
     # Le manifest est la source de verite; l'export est reconstruit
     # au prochain cycle si un arret intervient entre les deux ecritures.
     if state != old or not manifest_path.exists():
         atomic_json(manifest_path, state)
+
     try:
         with chunks_path.open(encoding='utf-8') as f:
             existing = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         existing = None
+
     if existing != chunks:
         atomic_json(chunks_path, chunks)
+
     print('\n===== INGESTION INCREMENTALE =====')
     print('Objets MinIO :', len(keys))
+
     for name, count in stats.items():
         print(name, ':', count)
+
     print('Total chunks :', len(chunks))
+
     return chunks, stats
 
 
 def pipeline_signature():
-    from config import (EMBEDDING_MODEL, CHUNK_MAX_TOKENS,
-                        CHUNK_OVERLAP_TOKENS, CHUNK_MIN_TOKENS,
-                        MODEL_MAX_TOKENS, PASSAGE_PREFIX)
+    from config import (EMBEDDING_MODEL, TOKENIZER_REVISION,
+                        CHUNK_MAX_TOKENS, CHUNK_OVERLAP_TOKENS,
+                        CHUNK_MIN_TOKENS, MODEL_MAX_TOKENS,
+                        PASSAGE_PREFIX)
+
     from importlib.metadata import version
+
     root = Path(__file__).resolve().parent
-    h = hashlib.sha256(repr((EMBEDDING_MODEL, CHUNK_MAX_TOKENS,
-                             CHUNK_OVERLAP_TOKENS, CHUNK_MIN_TOKENS,
-                             MODEL_MAX_TOKENS, PASSAGE_PREFIX,
+
+    # Inclure la revision du tokenizer pour detecter
+    # tout changement de version du modele.
+    h = hashlib.sha256(repr((EMBEDDING_MODEL, TOKENIZER_REVISION,
+                             CHUNK_MAX_TOKENS, CHUNK_OVERLAP_TOKENS,
+                             CHUNK_MIN_TOKENS, MODEL_MAX_TOKENS,
+                             PASSAGE_PREFIX,
                              version('transformers'), version('tokenizers'),
                              version('pymupdf'), version('python-docx'))).encode())
+
     paths = [root / name for name in ('ingest.py', 'chunker.py',
              'chunk_optimizer.py', 'tokenizer_utils.py', 'incremental_ingest.py')]
+
     paths += sorted((root / 'extractors').glob('*.py'))
+
     for path in paths:
         h.update(str(path.relative_to(root)).encode())
         h.update(path.read_bytes())
+
     return h.hexdigest()
 
 
 def sync_documents():
     from ingest import (OUTPUT_DIR, SUPPORTED_EXTENSIONS,
                         validate_metadata, process_document)
+
     from minio_client import list_documents, get_document_metadata
 
     def valid(meta):
@@ -203,6 +237,7 @@ def sync_documents():
 
     chunks, _ = synchronize(OUTPUT_DIR, pipeline_signature(), list_documents,
                             get_document_metadata, valid, process_document)
+
     return chunks
 
 

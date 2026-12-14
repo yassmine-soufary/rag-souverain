@@ -8,8 +8,12 @@ EMBEDDING_MODEL = os.getenv(
     "intfloat/multilingual-e5-small"
 )
 
-EMBEDDING_DIMENSION = 384
+TOKENIZER_REVISION = os.getenv(
+    "TOKENIZER_REVISION",
+    "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+)
 
+EMBEDDING_DIMENSION = 384
 # Limite du modele E5
 MODEL_MAX_TOKENS = 512
 
