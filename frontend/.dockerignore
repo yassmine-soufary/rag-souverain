@@ -4,3 +4,10 @@ dist
 .env
 .env.*
 npm-debug.log
+**/.env
+**/.env.*
+**/*.pdf
+**/*.docx
+**/*.sqlite
+**/*.sqlite3
+**/*.db
