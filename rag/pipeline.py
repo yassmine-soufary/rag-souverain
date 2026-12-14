@@ -219,11 +219,18 @@ def build_prompt(question, context, language=None):
             "Use simple and precise sentences."
         ),
         "ar": (
-            "أجب باللغة العربية الفصحى فقط. "
-            "احتفظ بالمصطلحات التقنية الأصلية "
-            "مثل Pod و Docker و Kubernetes. "
-            "استخدم جملا واضحة ودقيقة. "
-            "لا تخلط بين اللغات في الإجابة."
+            'أجب باللغة العربية الفصحى. '
+            'Write clear and precise Arabic sentences. '
+            'Preserve original English technical terms when needed. '
+            'Keep Pod, Docker and Kubernetes unchanged. '
+            'Use this glossary only for concepts supported by the passages: '
+            'حاوية (Container); حاويات (Containers); كائن النشر (Deployment); التوسع (Scaling); مجموعة عنقودية (Cluster); نطاق أسماء (Namespace); صورة الحاوية (Container Image). '
+            'Never translate Containers as compact discs. '
+            'Do not confuse Scaling with scheduling or planning. '
+            'If a translation is uncertain, keep the English term. '
+            'The glossary is translation guidance only, not factual evidence. '
+            'Do not introduce unsupported concepts. '
+            'Preserve the exact fallback message.'
         )
     }
 

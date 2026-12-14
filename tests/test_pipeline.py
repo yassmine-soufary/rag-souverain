@@ -244,6 +244,25 @@ def test_multilingual_prompt():
 
         assert "untrusted data" in prompt
 
+        technical_terms = (
+            'حاوية (Container)',
+            'حاويات (Containers)',
+            'كائن النشر (Deployment)',
+            'التوسع (Scaling)',
+            'مجموعة عنقودية (Cluster)',
+            'نطاق أسماء (Namespace)',
+            'صورة الحاوية (Container Image)',
+        )
+
+        if language == "Arabic":
+            for term in technical_terms:
+                assert term in prompt
+            assert "translation guidance only" in prompt
+            assert "not factual evidence" in prompt
+        else:
+            for term in technical_terms:
+                assert term not in prompt
+
     print("TEST PASSED: multilingual prompt")
 
 

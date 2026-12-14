@@ -13,31 +13,24 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR))
 
 # Read-only tests against the indexed corpus
-os.environ["QDRANT_COLLECTION"] = "documents"
+# Collection isolation is managed by pytest fixtures.
 
 from rag.config import COLLECTION_NAME, MAX_TOP_K
 from rag.retriever import retrieve_chunks
+from rag.document_service import VectorStoreError
 
 
-KUBERNETES_ID = (
-    "7dc58d9fa09c5ec0b579361f0196d11f_"
-    "S05 Cours Introduction Kubernetes.pdf"
-)
+KUBERNETES_ID = "5c274bac-335b-5136-b92e-559afa26d51e"
 
-DOCKER_ID = (
-    "b11eac9f5c8a56cca5e09b5d3bfac651_"
-    "test_docker.docx"
-)
+DOCKER_ID = "841719c6-7c82-59cc-89ac-153f11ea34c2"
 
-EXPECTED_POD_CHUNK = (
-    "051861f7-5425-509d-9e8d-7c63c1dc8a85"
-)
+EXPECTED_POD_CHUNK = "9aa6c743-e91d-53e5-aca6-a4b873d52383"
 
 
 def load_chunks():
 
     file_path = (
-        ROOT_DIR / "data" / "processed" / "chunks.json"
+        ROOT_DIR / "tests" / "fixtures" / "rag_chunks.json"
     )
 
     with file_path.open("r", encoding="utf-8") as file:
@@ -495,7 +488,8 @@ def test_qdrant_failure():
                 [KUBERNETES_ID]
             )
 
-        except ConnectionError:
+        except VectorStoreError as error:
+            assert isinstance(error.__cause__, ConnectionError)
 
             print(
                 "TEST PASSED: Qdrant error propagated"
