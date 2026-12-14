@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 # Protect the production collection
-os.environ["QDRANT_COLLECTION"] = "documents_test"
+# Collection isolation is managed by pytest fixtures.
 
 # Add project root to Python path
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -23,7 +23,7 @@ from rag.indexer import (
 
 def load_document_chunks():
 
-    file_path = ROOT_DIR / "data/processed/chunks.json"
+    file_path = ROOT_DIR / "tests/fixtures/rag_chunks.json"
 
     with file_path.open(
         "r",
@@ -54,7 +54,7 @@ def load_document_chunks():
 
 def prepare_test():
 
-    assert COLLECTION_NAME == "documents_test"
+    assert create_collection.__globals__["COLLECTION_NAME"] == "documents_test"
 
     create_collection()
 

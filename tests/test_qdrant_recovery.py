@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 # Protect the production collection
-os.environ["QDRANT_COLLECTION"] = "documents_test"
+# Collection isolation is managed by pytest fixtures.
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR))
@@ -23,7 +23,7 @@ from test_indexer import load_document_chunks
 
 def test_qdrant_failure_and_recovery():
 
-    assert COLLECTION_NAME == "documents_test"
+    assert create_collection.__globals__["COLLECTION_NAME"] == "documents_test"
 
     create_collection()
 
