@@ -23,3 +23,6 @@ data/processed/
 __pycache__/
 *.pyc
 
+.env
+.env.global
+".env.test@\n\n# Local confidential configuration\n.env\n.env.*\n!.env.example\n!.env.*.example\n@"
