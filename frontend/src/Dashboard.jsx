@@ -45,6 +45,14 @@ function getErrorMessage(error, fallback) {
 }
 
 
+function displayFilename(item) {
+  if (typeof item?.original_filename === "string" && item.original_filename.trim()) {
+    return item.original_filename;
+  }
+  const name = item?.filename || "document";
+  return name.replace(/^[0-9a-f]{32}_(?=.+)/i, "");
+}
+
 function formatPages(source) {
   if (Array.isArray(source.pages) && source.pages.length > 0) {
     if (source.pages.length === 1) {
@@ -79,7 +87,7 @@ export default function Dashboard({
   onLogout,
 }) {
   const openSource = async (source, page) => {
-    const filename = source.filename || "document";
+    const filename = displayFilename(source);
     const extension = filename.split(".").pop().toLowerCase();
     const viewer = extension !== "docx" ? window.open("about:blank", "_blank") : null;
     if (extension !== "docx" && !viewer) { setStatus("Autorisez les fenêtres contextuelles."); return; }
@@ -467,7 +475,7 @@ export default function Dashboard({
               className="document-item"
               key={document.document_id}
             >
-              <strong className="document-name"><span className="file-kind">{(document.filename || "").split(".").pop().toUpperCase()}</span>{document.filename}</strong>
+              <strong className="document-name"><span className="file-kind">{displayFilename(document).split(".").pop().toUpperCase()}</span>{displayFilename(document)}</strong>
 
               <small>
                 {(document.size / 1024).toFixed(2)} Ko
@@ -483,7 +491,7 @@ export default function Dashboard({
               </div>}
               {isAdmin && <DeleteDocumentButton
                 documentId={document.document_id}
-                filename={document.filename}
+                filename={displayFilename(document)}
                 onDelete={handleDelete}
                 enabled={deletionEnabled && !loading && !uploading && !deleting}
               />}
@@ -547,17 +555,17 @@ export default function Dashboard({
                         >
 
                           <strong>
-                            {source.filename}
+                            {displayFilename(source)}
                           </strong>
 
                           <small>{formatPages(source)}</small>
                           {(() => {
-                            const isPdf = /\.pdf$/i.test(source.filename || "");
+                            const isPdf = /\.pdf$/i.test(displayFilename(source));
                             const candidates = Array.isArray(source.pages) && source.pages.length ? source.pages : [source.page_start ?? source.page];
                             const pages = [...new Set(candidates.filter(p => Number.isInteger(p) && p > 0))];
                             return isPdf && pages.length ? pages.map(page => (
                               <button type="button" key={page} onClick={() => openSource(source, page)}>Ouvrir page {page}</button>
-                            )) : <button type="button" onClick={() => openSource(source)}>{/\.docx$/i.test(source.filename || "") ? "Télécharger le document" : "Ouvrir le document"}</button>;
+                            )) : <button type="button" onClick={() => openSource(source)}>{/\.docx$/i.test(displayFilename(source)) ? "Télécharger le document" : "Ouvrir le document"}</button>;
                           })()}
 
                         </div>
