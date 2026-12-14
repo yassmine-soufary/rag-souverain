@@ -1,0 +1,30 @@
+# RAG Engine - restricted Docker build context
+
+# Deny everything by default
+**
+
+# Allow only RAG Python source files
+!rag/
+rag/**
+!rag/*.py
+
+# Allow the RAG dependency manifest
+!requirements-rag.txt
+
+# Allow dedicated Docker build files
+!rag/Dockerfile
+!rag/Dockerfile.dockerignore
+
+# Explicit security exclusions
+**/.env
+**/.env.*
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pem
+**/*.key
+**/*.sqlite
+**/*.sqlite3
+**/*.sqlite3-*
+**/*.db
+**/*.db-*
