@@ -6,6 +6,7 @@ on:
     branches:
       - feature/global-integration
       - feature/ingestion-global-ci
+      - feature/ingestion-tokenizer-fix
   pull_request:
     branches:
       - main
@@ -107,7 +108,7 @@ jobs:
 
       - name: Verify offline tokenizer
         run: |
-          docker run --rm --network none --entrypoint python rag-ingestion:ci -c "from transformers import AutoTokenizer; t=AutoTokenizer.from_pretrained('intfloat/multilingual-e5-small', use_fast=True, local_files_only=True); assert t.encode('passage: Kubernetes'); print('Offline tokenizer OK')"
+          docker run --rm --network none --entrypoint python rag-ingestion:ci -c "from config import TOKENIZER_REVISION, TOKENIZER_LOCAL_ONLY; from tokenizer_utils import get_tokenizer; assert TOKENIZER_LOCAL_ONLY; t=get_tokenizer(); assert t.encode('passage: Kubernetes'); print('Offline tokenizer OK:', TOKENIZER_REVISION)"
 
       - name: Run ingestion scenarios inside Docker
         run: |
