@@ -1,4 +1,4 @@
-
+import "./rag.css";
 import { useState, useEffect, useCallback } from "react";
 import api from "./api";
 import DeleteDocumentButton from "./components/DeleteDocumentButton";
@@ -282,30 +282,34 @@ export default function Dashboard({
   };
 
 
+  const isAdmin = username.trim().toLowerCase() === "admin";
+
   return (
-    <div className="dashboard">
+    <div className={`dashboard ${isAdmin ? "theme-admin" : "theme-user"}`}>
+      <nav className="workspace-nav" aria-label="Navigation principale">
+        <div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div>
+        <span className="nav-label">ESPACE DE TRAVAIL</span>
+        <a href="#overview">Vue générale</a>
+        <a href="#documents">Documents</a>
+        <a href="#assistant">Assistant IA</a>
+        <div className="nav-bottom"><span>Session : {username}</span><button onClick={onLogout}>Déconnexion</button></div>
+      </nav>
+      <div className="workspace-main">
 
-      <header className="dashboard-header">
-
-        <div>
-          <h1>RAG Souverain</h1>
-          <p>Assistant documentaire sécurisé</p>
+      <header className="dashboard-header" id="overview">
+        <div><span className="eyebrow">ESPACE DOCUMENTAIRE</span>
+          <h1>{isAdmin ? "Tableau de bord" : "Mon espace de connaissances"}</h1>
+          <p>Bienvenue, {username}. Interrogez les documents auxquels vous avez accès.</p>
         </div>
-
-        <div>
-          <span>Bienvenue, {username}</span>
-
-          <button onClick={onLogout}>
-            Déconnexion
-          </button>
-        </div>
-
+        <span className="role-pill">{isAdmin ? "Administrateur" : "Utilisateur"}</span>
       </header>
-
-
+      <section className="overview-cards" aria-label="Résumé">
+        <div><span>Documents accessibles</span><strong>{documents.length}</strong><small>Corpus de votre session</small></div>
+        <div><span>Questions posées</span><strong>{messages.filter(m => m.role === "user").length}</strong><small>Conversation actuelle</small></div>
+        <div><span>Session</span><strong className="session-value">Authentifiée</strong><small>Accès par JWT</small></div>
+      </section>
       <main className="dashboard-content">
-
-        <aside className="documents-panel">
+        <aside className="documents-panel" id="documents">
 
           <h2>Mes documents</h2>
 
@@ -313,6 +317,7 @@ export default function Dashboard({
 
             <input
               type="file"
+              aria-label="Choisir un document"
               accept=".pdf,.docx,.txt"
               disabled={uploading || deleting}
               onChange={(event) =>
@@ -331,7 +336,7 @@ export default function Dashboard({
           </small>
 
           {status && (
-            <p role="status">{status}</p>
+            <p className="upload-status" role="status">{status}</p>
           )}
 
           <h3>
@@ -372,9 +377,9 @@ export default function Dashboard({
         </aside>
 
 
-        <section className="chat-panel">
+        <section className="chat-panel" id="assistant">
 
-          <h2>Assistant IA</h2>
+          <div className="chat-heading"><span className="assistant-mark">✦</span><div><h2>Assistant IA</h2><small>Recherche et réponses avec sources</small></div></div>
 
           <div
             className="messages"
@@ -382,9 +387,7 @@ export default function Dashboard({
           >
 
             {messages.length === 0 && (
-              <p>
-                Posez une question sur vos documents.
-              </p>
+              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>Comment puis-je vous aider ?</h3><p>Posez une question sur vos documents.</p><div className="suggestions">{["Résume mes documents", "Quels sont les points essentiels ?"].map(text => <button key={text} type="button" onClick={() => setQuestion(text)} disabled={loading || deleting}>{text}</button>)}</div></div>
             )}
 
             {messages.map((message, index) => (
@@ -461,6 +464,7 @@ export default function Dashboard({
           >
 
             <input
+              aria-label="Votre question"
               value={question}
               onChange={(event) =>
                 setQuestion(event.target.value)
@@ -482,7 +486,7 @@ export default function Dashboard({
         </section>
 
       </main>
-
+      </div>
     </div>
   );
 }

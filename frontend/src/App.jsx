@@ -51,12 +51,21 @@ function App() {
 
   return (
     <div className="login-page">
+      <section className="login-intro">
+        <div className="brand-mark">R</div>
+        <span className="eyebrow">RAG SOUVERAIN / APPLICATION & CLOUD</span>
+        <h2>Vos connaissances.<br />Votre contrôle.</h2>
+        <p>Interrogez vos documents dans un espace de travail conçu pour la maîtrise des données.</p>
+        <div className="login-features"><span>Recherche documentaire</span><span>Sources vérifiables</span><span>Accès authentifié</span></div>
+      </section>
       <form className="login-card" onSubmit={handleLogin}>
-        <h1>RAG Souverain</h1>
-        <p>Plateforme intelligente et sécurisée</p>
+        <span className="eyebrow">ESPACE DE CONNEXION</span>
+        <h1>Bienvenue</h1>
+        <p>Connectez-vous à RAG Souverain.</p>
 
-        <label>Nom d'utilisateur</label>
+        <label htmlFor="username">Nom d'utilisateur</label>
         <input
+          id="username"
           type="text"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
@@ -65,8 +74,9 @@ function App() {
           required
         />
 
-        <label>Mot de passe</label>
+        <label htmlFor="password">Mot de passe</label>
         <input
+          id="password"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -75,7 +85,7 @@ function App() {
           required
         />
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
 
         <button type="submit" disabled={loading}>
           {loading ? "Connexion..." : "Se connecter"}
