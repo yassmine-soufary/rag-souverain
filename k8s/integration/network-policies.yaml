@@ -16,7 +16,7 @@ spec:
               app: backend
         - podSelector:
             matchLabels:
-              app: ingestion
+              app: rag-ingestion
       ports:
         - protocol: TCP
           port: 9000
@@ -40,7 +40,7 @@ spec:
               app: backend
         - podSelector:
             matchLabels:
-              app: ingestion
+              app: rag-ingestion
       ports:
         - protocol: TCP
           port: 8001
