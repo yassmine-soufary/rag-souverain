@@ -1,0 +1,40 @@
+name: Global CI - RAG Engine
+
+on:
+  push:
+    branches:
+      - feature/global-integration
+  pull_request:
+    branches:
+      - feature/global-integration
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rag-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install RAG dependencies
+        run: |
+          pip install -r requirements-rag.txt
+          pip install pytest
+
+      - name: Run RAG unit tests
+        run: |
+          python -m pytest tests/ -v --ignore=tests/test_qdrant_real_recovery.py

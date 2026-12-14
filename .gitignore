@@ -1,3 +1,4 @@
+# Global integration - M1 and M3
 # Global integration and Member 3
 
 .venv/
@@ -26,3 +27,38 @@ __pycache__/
 .env
 .env.global
 ".env.test@\n\n# Local confidential configuration\n.env\n.env.*\n!.env.example\n!.env.*.example\n@"
+
+# Member 2 - RAG Engine
+# Python virtual environments
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Tests cache
+.pytest_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Generated ingestion data
+data/processed/
+
+# Local RAG evaluation logs
+/logs/
+
+# Persistent RAG synchronization state
+/data/state/
+
+!/.env.rag.docker.example
+
+# Confidential local configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
