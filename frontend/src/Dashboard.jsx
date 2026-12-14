@@ -45,6 +45,14 @@ function getErrorMessage(error, fallback) {
 }
 
 
+function displayFilename(item) {
+  if (typeof item?.original_filename === "string" && item.original_filename.trim()) {
+    return item.original_filename;
+  }
+  const name = item?.filename || "document";
+  return name.replace(/^[0-9a-f]{32}_(?=.+)/i, "");
+}
+
 function formatPages(source) {
   if (Array.isArray(source.pages) && source.pages.length > 0) {
     if (source.pages.length === 1) {
@@ -79,7 +87,7 @@ export default function Dashboard({
   onLogout,
 }) {
   const openSource = async (source, page) => {
-    const filename = source.filename || "document";
+    const filename = displayFilename(source);
     const extension = filename.split(".").pop().toLowerCase();
     const viewer = extension !== "docx" ? window.open("about:blank", "_blank") : null;
     if (extension !== "docx" && !viewer) { setStatus("Autorisez les fenêtres contextuelles."); return; }
@@ -109,6 +117,64 @@ export default function Dashboard({
   const messagesRef = useRef(null);
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [activeConversation, setActiveConversation] = useState(null);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const historyLock = useRef(false);
+  const authConfig = useCallback(() => ({headers:{Authorization:`Bearer ${token}`}}), [token]);
+  const refreshHistory = useCallback(async () => {
+    try {
+      const r = await api.get("/conversations", authConfig());
+      setHistory(Array.isArray(r.data) ? r.data : []);
+      setHistoryError("");
+    } catch(e) {
+      setHistory([]);
+      if(e.response?.status === 401) onLogout();
+      else setHistoryError(getErrorMessage(e, "Historique indisponible."));
+    }
+  }, [authConfig, onLogout]);
+  useEffect(() => { refreshHistory(); }, [refreshHistory]);
+
+  const newConversation = () => {
+    if(requestPending.current || historyLock.current) return;
+    setActiveConversation(null); setMessages([]); setQuestion(""); setHistoryError("");
+    setAdminTab("assistant"); setLibraryOpen(false);
+  };
+  const openConversation = async (id) => {
+    if(requestPending.current || historyLock.current) return;
+    historyLock.current = true; setHistoryBusy(true); setHistoryError("");
+    setMessages([]); setQuestion(""); setActiveConversation(id);
+    setAdminTab("assistant"); setLibraryOpen(false);
+    try {
+      const r = await api.get(`/conversations/${encodeURIComponent(id)}`, authConfig());
+      setMessages(r.data.messages || []);
+    } catch(e) {
+      setActiveConversation(null);
+      if(e.response?.status === 401) onLogout();
+      else setHistoryError(getErrorMessage(e, "Impossible de rouvrir cette conversation."));
+    } finally { historyLock.current = false; setHistoryBusy(false); }
+  };
+  const manageConversation = async (item, action) => {
+    if(requestPending.current || historyLock.current) return;
+    const title = action === "rename" ? window.prompt("Nouveau titre", item.title) : null;
+    if(action === "rename" && (!title || !title.trim())) return;
+    if(action === "delete" && !window.confirm("Supprimer cette conversation uniquement ? Les documents ne seront pas supprimés.")) return;
+    historyLock.current = true; setHistoryBusy(true);
+    try {
+      const url = `/conversations/${encodeURIComponent(item.id)}`;
+      if(action === "rename") await api.patch(url, {title:title.trim().slice(0,120)}, authConfig());
+      else {
+        await api.delete(url, authConfig());
+        if(activeConversation === item.id) { setActiveConversation(null); setMessages([]); setQuestion(""); }
+      }
+      await refreshHistory();
+    } catch(e) {
+      if(e.response?.status === 401) onLogout();
+      else setHistoryError(getErrorMessage(e, "Modification de l’historique impossible."));
+    } finally { historyLock.current = false; setHistoryBusy(false); }
+  };
+
   const [files, setFiles] = useState([]);
   const [capabilities, setCapabilities] = useState(null);
   const [members, setMembers] = useState([]);
@@ -171,7 +237,8 @@ export default function Dashboard({
       const r = await api.put(`/admin/documents/${encodeURIComponent(documentId)}/permissions`, {username, allowed}, {headers:{Authorization:`Bearer ${token}`}});
       setGrants(old => ({...old, [documentId]: r.data}));
       setStatus("Permissions mises à jour.");
-      setMessages([]);
+      setMessages([]); setActiveConversation(null);
+      await refreshHistory();
     } catch(e) { if(e.response?.status === 401) onLogout(); else setStatus(getErrorMessage(e, "Erreur de permissions.")); }
     finally { setPermissionBusy(false); }
   };
@@ -192,15 +259,15 @@ export default function Dashboard({
     } finally {
       // A failed storage deletion may still have revoked access.
       setDocuments((previous) => previous.filter((doc) => doc.document_id !== documentId));
-      setMessages([]);
-      await loadDocuments();
+      setMessages([]); setActiveConversation(null);
+      await loadDocuments(); await refreshHistory();
       setDeleting(false);
     }
   };
 
   const sendQuestion = async (text) => {
     const currentQuestion = text.trim();
-    if (!currentQuestion || requestPending.current || deleting) return;
+    if (!currentQuestion || requestPending.current || historyLock.current || deleting || permissionBusy) return;
     requestPending.current = true;
 
     setQuestion("");
@@ -216,9 +283,10 @@ export default function Dashboard({
 
     try {
       const response = await api.post(
-        "/query",
+        "/conversations/query",
         {
           question: currentQuestion,
+          conversation_id: activeConversation,
         },
         {
           headers: {
@@ -228,16 +296,9 @@ export default function Dashboard({
         }
       );
 
-      setMessages((previous) => [
-        ...previous,
-        {
-          role: "assistant",
-          content: typeof response.data.answer === "string" && response.data.answer.trim() ? response.data.answer : "Le serveur a retourné une réponse vide.",
-          sources: Array.isArray(response.data.sources)
-            ? response.data.sources
-            : [],
-        },
-      ]);
+      setActiveConversation(response.data.id);
+      setMessages(response.data.messages || []);
+      await refreshHistory();
 
     } catch (error) {
       if (error.response?.status === 401) {
@@ -251,15 +312,8 @@ export default function Dashboard({
                 "Impossible de contacter le serveur."
               );
 
-        setMessages((previous) => [
-          ...previous,
-          {
-            role: "assistant",
-            content: message,
-            sources: [],
-            isError: true,
-          },
-        ]);
+        setMessages([{role:"assistant", content:message, sources:[], isError:true}]);
+        await refreshHistory();
       }
 
     } finally {
@@ -298,9 +352,42 @@ export default function Dashboard({
   const [adminTab, setAdminTab] = useState("overview");
   const [libraryOpen, setLibraryOpen] = useState(false);
   useEffect(() => {
+    const onFocus = () => {
+      if (activeConversation && !requestPending.current && !historyLock.current && !deleting && !permissionBusy) {
+        // Reload without keeping an old answer on screen if access changed.
+        historyLock.current = true; setHistoryBusy(true); setMessages([]);
+        api.get(`/conversations/${encodeURIComponent(activeConversation)}`, authConfig())
+          .then(r => setMessages(r.data.messages || []))
+          .catch(e => { if(e.response?.status === 401) onLogout(); else setHistoryError(getErrorMessage(e,"Historique inaccessible.")); })
+          .finally(() => { historyLock.current = false; setHistoryBusy(false); });
+      }
+      refreshHistory();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [activeConversation, authConfig, deleting, permissionBusy, onLogout, refreshHistory]);
+
+  useEffect(() => {
     const panel = messagesRef.current;
     if (panel) panel.scrollTop = panel.scrollHeight;
   }, [messages, loading, adminTab, libraryOpen]);
+  const historyNav = (
+    <section className="history-nav" aria-label="Historique des conversations">
+      <button type="button" className="history-new" disabled={loading || deleting || historyBusy || permissionBusy} onClick={newConversation}>＋ Nouvelle discussion</button>
+      <div className="history-heading"><span>HISTORIQUE</span><button type="button" title="Actualiser l’historique" aria-label="Actualiser l’historique" disabled={historyBusy || loading} onClick={refreshHistory}>↻</button></div>
+      {historyError && <p className="history-error" role="alert">{historyError}</p>}
+      <div className="history-list">
+        {!history.length && <small>Aucune conversation enregistrée.</small>}
+        {history.map(item => <div className={`history-row ${activeConversation === item.id ? "active" : ""}`} key={item.id}>
+          <button type="button" className="history-open" title={item.title} disabled={loading || deleting || historyBusy || permissionBusy} onClick={() => openConversation(item.id)}><span aria-hidden="true">{item.restricted ? "🔒" : "◫"}</span><span>{item.title}</span></button>
+          <div className="history-tools">
+            <button type="button" title="Renommer" aria-label={`Renommer ${item.title}`} disabled={loading || deleting || historyBusy || item.restricted} onClick={() => manageConversation(item,"rename")}>✎</button>
+            <button type="button" title="Supprimer la conversation" aria-label={`Supprimer ${item.title}`} disabled={loading || deleting || historyBusy} onClick={() => manageConversation(item,"delete")}>×</button>
+          </div>
+        </div>)}
+      </div>
+    </section>
+  );
   const questionCount = messages.filter(m => m.role === "user").length;
   const sourceCount = messages.reduce((sum, m) => sum + (m.sources?.length || 0), 0);
 
@@ -313,6 +400,7 @@ export default function Dashboard({
           {[["overview", "▦  Vue générale"], ["documents", "▤  Documents"], ["assistant", "✦  Assistant IA"]].map(([id,label]) => (
             <button type="button" key={id} className={`nav-tab ${adminTab === id ? "selected" : ""}`} aria-pressed={adminTab === id} onClick={() => setAdminTab(id)}>{label}</button>
           ))}
+          {historyNav}
           <div className="nav-bottom"><span>Session : {username}</span><button onClick={onLogout}>Déconnexion</button></div>
         </nav>
       ) : null}
@@ -320,7 +408,7 @@ export default function Dashboard({
         {isAdmin ? (
           <header className="dashboard-header"><div><span className="eyebrow">CONSOLE DOCUMENTAIRE</span><h1>{({overview:"Tableau de bord",documents:"Gestion documentaire",assistant:"Assistant IA"})[adminTab]}</h1><p>Bienvenue, {username}. Gérez votre espace documentaire.</p></div><span className="role-pill">Administrateur</span></header>
         ) : (
-          <header className="user-topbar"><div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div><div className="user-actions"><button type="button" className="library-toggle" disabled={loading || deleting} onClick={() => { setMessages([]); setQuestion(""); setLibraryOpen(false); }}>＋ Nouvelle conversation</button><button type="button" className="library-toggle" aria-expanded={libraryOpen} aria-controls="documents" onClick={() => setLibraryOpen(v => !v)}>▤ Mes documents ({documents.length})</button><span className="user-name">{username}</span><button type="button" className="library-toggle" onClick={onLogout}>Déconnexion</button></div></header>
+          <header className="user-topbar"><div className="nav-brand"><span className="brand-mark">R</span><span>RAG<strong>Souverain</strong></span></div><div className="user-actions"><button type="button" className="library-toggle" aria-expanded={libraryOpen} aria-controls="documents" onClick={() => setLibraryOpen(v => !v)}>▤ Mes documents ({documents.length})</button>{historyNav}<span className="user-name">{username}</span><button type="button" className="library-toggle" onClick={onLogout}>Déconnexion</button></div></header>
         )}
         {isAdmin && adminTab === "overview" && (
           <section className="admin-overview">
@@ -387,7 +475,7 @@ export default function Dashboard({
               className="document-item"
               key={document.document_id}
             >
-              <strong className="document-name"><span className="file-kind">{(document.filename || "").split(".").pop().toUpperCase()}</span>{document.filename}</strong>
+              <strong className="document-name"><span className="file-kind">{displayFilename(document).split(".").pop().toUpperCase()}</span>{displayFilename(document)}</strong>
 
               <small>
                 {(document.size / 1024).toFixed(2)} Ko
@@ -403,7 +491,7 @@ export default function Dashboard({
               </div>}
               {isAdmin && <DeleteDocumentButton
                 documentId={document.document_id}
-                filename={document.filename}
+                filename={displayFilename(document)}
                 onDelete={handleDelete}
                 enabled={deletionEnabled && !loading && !uploading && !deleting}
               />}
@@ -415,7 +503,7 @@ export default function Dashboard({
 
         <section className="chat-panel" id="assistant" hidden={isAdmin && adminTab !== "assistant"}>
 
-          <div className="chat-heading"><span className="assistant-mark">✦</span><div><h2>Assistant IA</h2><small>Recherche et réponses avec sources</small></div><button type="button" className="new-chat" disabled={loading || deleting} onClick={() => { setMessages([]); setQuestion(""); }}>+ Nouvelle conversation</button></div>
+          <div className="chat-heading"><span className="assistant-mark">✦</span><div><h2>Assistant IA</h2><small>Recherche et réponses avec sources</small></div><button type="button" className="new-chat" disabled={loading || deleting || historyBusy || permissionBusy} onClick={newConversation}>+ Nouvelle conversation</button></div>
 
           <div
             className="messages"
@@ -423,8 +511,9 @@ export default function Dashboard({
             aria-live="polite"
           >
 
-            {messages.length === 0 && (
-              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>{isAdmin ? "Interroger le corpus" : `Bonjour, ${username}.`}</h3><p>{isAdmin ? "Posez une question sur vos documents." : "Que souhaitez-vous découvrir dans vos documents aujourd’hui ?"}</p>{documents.length === 0 && <p className="empty-notice">Aucun document accessible affiché. Importez un fichier ou actualisez votre bibliothèque. <button type="button" onClick={() => { if (isAdmin) setAdminTab("documents"); else setLibraryOpen(true); }}>Mes documents</button></p>}<div className="suggestions">{["Explique le Cloud Computing", "Quel est le rôle de Kubernetes ?", "Compare Docker et Kubernetes", "Résume mes documents"].map(text => <button key={text} type="button" onClick={() => sendQuestion(text)} disabled={loading || deleting}>{text}</button>)}</div></div>
+            {historyBusy && <p className="rag-loading" role="status">Vérification des droits de la conversation…</p>}
+            {messages.length === 0 && !historyBusy && (
+              <div className="chat-empty"><span className="assistant-mark">✦</span><h3>{isAdmin ? "Interroger le corpus" : `Bonjour, ${username}.`}</h3><p>{isAdmin ? "Posez une question sur vos documents." : "Que souhaitez-vous découvrir dans vos documents aujourd’hui ?"}</p>{documents.length === 0 && <p className="empty-notice">Aucun document accessible affiché. Importez un fichier ou actualisez votre bibliothèque. <button type="button" onClick={() => { if (isAdmin) setAdminTab("documents"); else setLibraryOpen(true); }}>Mes documents</button></p>}<div className="suggestions">{["Explique le Cloud Computing", "Quel est le rôle de Kubernetes ?", "Compare Docker et Kubernetes", "Résume mes documents"].map(text => <button key={text} type="button" onClick={() => sendQuestion(text)} disabled={loading || deleting || historyBusy || permissionBusy}>{text}</button>)}</div></div>
             )}
 
             {messages.map((message, index) => (
@@ -466,17 +555,17 @@ export default function Dashboard({
                         >
 
                           <strong>
-                            {source.filename}
+                            {displayFilename(source)}
                           </strong>
 
                           <small>{formatPages(source)}</small>
                           {(() => {
-                            const isPdf = /\.pdf$/i.test(source.filename || "");
+                            const isPdf = /\.pdf$/i.test(displayFilename(source));
                             const candidates = Array.isArray(source.pages) && source.pages.length ? source.pages : [source.page_start ?? source.page];
                             const pages = [...new Set(candidates.filter(p => Number.isInteger(p) && p > 0))];
                             return isPdf && pages.length ? pages.map(page => (
                               <button type="button" key={page} onClick={() => openSource(source, page)}>Ouvrir page {page}</button>
-                            )) : <button type="button" onClick={() => openSource(source)}>{/\.docx$/i.test(source.filename || "") ? "Télécharger le document" : "Ouvrir le document"}</button>;
+                            )) : <button type="button" onClick={() => openSource(source)}>{/\.docx$/i.test(displayFilename(source)) ? "Télécharger le document" : "Ouvrir le document"}</button>;
                           })()}
 
                         </div>
@@ -513,13 +602,13 @@ export default function Dashboard({
               }
               placeholder="Posez votre question..."
               maxLength={4000}
-              disabled={loading || deleting}
+              disabled={loading || deleting || historyBusy || permissionBusy}
               required
             />
 
             <button
               type="submit"
-              disabled={loading || deleting || !question.trim()}
+              disabled={loading || deleting || historyBusy || permissionBusy || !question.trim()}
             >
               {loading ? "Recherche..." : "Envoyer"}
             </button>

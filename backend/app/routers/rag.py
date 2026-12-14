@@ -73,6 +73,11 @@ async def ask_question(
     username: str = Depends(get_current_user)
 ):
 
+    result, _ = await answer_with_scope(request, username)
+    return result
+
+
+async def answer_with_scope(request: QueryRequest, username: str):
     question = request.question.strip()
 
     if not question:
@@ -95,7 +100,7 @@ async def ask_question(
                 "Veuillez importer un document."
             ),
             "sources": []
-        }
+        }, initial_ids
 
     if len(initial_ids) > 1000:
         raise HTTPException(
@@ -147,7 +152,7 @@ async def ask_question(
         "question": question,
         "answer": result["answer"],
         "sources": result["sources"]
-    }
+    }, initial_ids
 
 
 @router.get("/health/rag")
