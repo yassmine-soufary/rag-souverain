@@ -1,0 +1,7 @@
+﻿NAME              STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+ingestion-pvc     Bound    pvc-37aa2366-873c-491d-aa2e-5d9e559c6cce   2Gi        RWO            standard       <unset>                 3h
+minio-pvc         Bound    pvc-35a26e74-1b48-4d66-8cfa-5961649c9c0c   5Gi        RWO            standard       <unset>                 3h8m
+ollama-pvc        Bound    pvc-a236051c-ee47-4bb1-90a6-031eb70e125a   10Gi       RWO            standard       <unset>                 3h8m
+permissions-pvc   Bound    pvc-776505f7-43e3-4c05-90c4-c23545e66c6d   1Gi        RWO            standard       <unset>                 178m
+qdrant-pvc        Bound    pvc-359c3103-1438-460b-a75e-20426e2c0596   5Gi        RWO            standard       <unset>                 3h8m
+rag-state-pvc     Bound    pvc-17de7330-f824-4ad2-a31d-3f199ea8f515   1Gi        RWO            standard       <unset>                 3h1m

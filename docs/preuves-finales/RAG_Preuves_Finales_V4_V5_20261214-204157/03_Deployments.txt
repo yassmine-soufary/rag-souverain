@@ -1,0 +1,8 @@
+﻿NAME         READY   UP-TO-DATE   AVAILABLE   AGE
+backend      1/1     1            1           178m
+frontend     1/1     1            1           178m
+ingestion    1/1     1            1           3h
+minio        1/1     1            1           3h8m
+ollama       1/1     1            1           3h8m
+qdrant       1/1     1            1           3h8m
+rag-engine   1/1     1            1           3h1m

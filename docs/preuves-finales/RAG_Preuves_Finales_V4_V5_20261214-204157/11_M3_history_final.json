@@ -1,0 +1,12 @@
+﻿{
+  "history_database": "/app/data/conversations.sqlite3",
+  "integrity": [
+    [
+      "ok"
+    ]
+  ],
+  "conversations": 1,
+  "turns": 1,
+  "content_sha256": "b74837eadc5c27cdc28222a30c55afb12976f50cbc713c2584e0c524003f54b6",
+  "document_delete_enabled": "true"
+}

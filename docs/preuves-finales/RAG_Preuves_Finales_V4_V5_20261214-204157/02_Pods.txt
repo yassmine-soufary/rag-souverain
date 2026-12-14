@@ -1,0 +1,8 @@
+﻿NAME                          READY   STATUS    RESTARTS      AGE    IP              NODE             NOMINATED NODE   READINESS GATES
+backend-7fcfc9b9d8-lqr2q      1/1     Running   0             12m    10.244.202.31   rag-global-k8s   <none>           <none>
+frontend-7cfb8c998f-775g9     1/1     Running   0             34m    10.244.202.30   rag-global-k8s   <none>           <none>
+ingestion-5d656b7ddd-slmb7    1/1     Running   1 (46m ago)   125m   10.244.202.28   rag-global-k8s   <none>           <none>
+minio-7f74ff87fc-492xg        1/1     Running   1 (46m ago)   126m   10.244.202.27   rag-global-k8s   <none>           <none>
+ollama-9c7fcbff7-xzwl9        1/1     Running   1 (46m ago)   126m   10.244.202.25   rag-global-k8s   <none>           <none>
+qdrant-77cd6c97d-n7dnh        1/1     Running   1 (46m ago)   126m   10.244.202.23   rag-global-k8s   <none>           <none>
+rag-engine-7dfd87ff45-tf8fk   1/1     Running   1 (46m ago)   126m   10.244.202.21   rag-global-k8s   <none>           <none>

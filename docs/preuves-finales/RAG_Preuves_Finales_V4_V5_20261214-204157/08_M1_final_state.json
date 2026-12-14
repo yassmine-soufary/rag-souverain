@@ -1,0 +1,28 @@
+﻿{
+  "total_chunks": 74,
+  "manifest_documents": 7,
+  "registry_entries": 9,
+  "chunks_per_document": {
+    "01de5145d6444dabbf0a877ff73f173c_a4b144bfd5135ee2b34a403bfedbaff9_test_kubernetes.txt": 1,
+    "47b338d9c1b3493892cb626e2442152b_7dc58d9fa09c5ec0b579361f0196d11f_S05 Cours Introduction Kubernetes.pdf": 61,
+    "5486860a37094608a012cbd8752340e0_projet_atlas_user1.txt": 1,
+    "81f5fb686a8644d687c96a9fbbd4a816_221ac6ac1a5751eeb2fe17bf4f6f0fc8_test_cloud_automation.txt": 1,
+    "857445f9e1a14e9f944f68f9f19769a4_b11eac9f5c8a56cca5e09b5d3bfac651_test_docker.docx": 5,
+    "ad956ea522e742748d2c665d9d99a8c8_804045886b7b4faba5c600105a1f9c97_integration_advanced_rag.txt": 4,
+    "f2044388877e47f69a5be3a527bc41fb_projet_nour_user2.txt": 1
+  },
+  "deleted_records": {
+    "af05e02964194cb091dfcf088b05f769_TP_Scientific_Papers_to_Dataset.pdf": {
+      "revision": 2,
+      "fingerprint": null,
+      "status": "deleted",
+      "confirmed_revision": 2
+    },
+    "f8cb74b520bc4c9990983db62a0b88c0_TP_Scientific_Papers_to_Dataset.pdf": {
+      "revision": 2,
+      "fingerprint": null,
+      "status": "deleted",
+      "confirmed_revision": 2
+    }
+  }
+}
