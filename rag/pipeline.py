@@ -593,11 +593,20 @@ def query_verified_rag(
             {},
         )
 
-    # Reuse the existing bounded context builder.
+    from rag.config import ADAPTIVE_CONTEXT
 
-    context, selected_chunks = build_context(
-        chunks
-    )
+    if ADAPTIVE_CONTEXT:
+        from rag.context_selector import select_context_chunks
+
+        candidates = select_context_chunks(question, chunks)
+    else:
+        candidates = chunks
+
+    context, selected_chunks = build_context(candidates)
+
+    if ADAPTIVE_CONTEXT and not selected_chunks:
+        # Un passage long peut masquer les suivants dans la sélection.
+        context, selected_chunks = build_context(chunks)
 
     if not selected_chunks:
 
@@ -641,17 +650,42 @@ def query_verified_rag(
         selected_chunks
     )
 
-    # Reuse the existing multilingual prompt.
+    from rag.config import MULTILINGUAL_GENERATION_V2, RELIABLE_GENERATION_V3
 
-    prompt = build_prompt(
-        question=question,
-        context=context,
-        language=language,
-    )
+    if RELIABLE_GENERATION_V3:
+        from rag.generator import InvalidOllamaResponseError
+        from rag.reliability import (
+            Decision,
+            OUTPUT_SCHEMA,
+            build_reliable_prompt,
+            interpret_response,
+        )
 
-    # Generate the answer locally.
+        prompt = build_reliable_prompt(question, context, language)
+        try:
+            raw = generate_response(prompt, output_schema=OUTPUT_SCHEMA)
+        except InvalidOllamaResponseError:
+            raw = None
+        decision, answer = interpret_response(raw, selected_chunks)
+        if decision is not Decision.ANSWER:
+            answer = NO_INFORMATION_MESSAGES[language]
+    else:
+        if MULTILINGUAL_GENERATION_V2:
+            from rag.multilingual_generation import build_multilingual_prompt
 
-    answer = generate_response(prompt)
+            prompt = build_multilingual_prompt(
+                question, context, language, NO_INFORMATION_MESSAGES[language]
+            )
+        else:
+            prompt = build_prompt(
+                question=question,
+                context=context,
+                language=language,
+            )
+
+        # Generate the answer locally.
+
+        answer = generate_response(prompt)
 
     # Standard abstention response.
 

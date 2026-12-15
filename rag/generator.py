@@ -39,7 +39,7 @@ class InvalidOllamaResponseError(GenerationError):
     pass
 
 
-def generate_response(prompt):
+def generate_response(prompt, *, output_schema=None):
     """
     Generate a response using the local Ollama API.
 
@@ -71,6 +71,9 @@ def generate_response(prompt):
             "num_predict": LLM_NUM_PREDICT
         }
     }
+
+    if output_schema is not None:
+        payload["format"] = output_schema
 
     # Send request to Ollama
     try:
@@ -138,6 +141,9 @@ def generate_response(prompt):
         raise InvalidOllamaResponseError(
             "Ollama generation is incomplete"
         )
+
+    if output_schema is not None and result.get("done_reason") == "length":
+        raise InvalidOllamaResponseError("Truncated structured response")
 
     # Extract generated answer
     answer = result.get("response")
