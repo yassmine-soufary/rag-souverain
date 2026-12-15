@@ -109,7 +109,7 @@ L'Advanced RAG a été testé dans un environnement Docker isolé, puis intégr�
 
 - Branche finale de livraison : [`main`](https://github.com/yassmine-soufary/rag-souverain/tree/main).
 - Branche d'intégration : `feature/global-integration`.
-- Tag collectif créé : `rag-souverain-v1.0.0` (son commit cible doit être vérifié avec `git rev-parse rag-souverain-v1.0.0^{commit}`).
+Tag de référence : rag-souverain-v1.0.0, associé au commit 8b7d600631af3b4e882ee83c76ed4882f8c6b3a1. Ce tag correspond à une version antérieure à l’intégration de l’Advanced RAG. La branche finale de livraison est main.
 - Dernier état de `main` observé le 15 décembre 2026 avant cette actualisation documentaire : `356f132`.
 
 | Référence | Périmètre |
