@@ -1,0 +1,33 @@
+
+.venv
+.git
+.env
+.env.*
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/node_modules
+**/dist
+backend/uploads
+backend/data/
+
+# Environment files and local dependencies
+**/.env
+**/.env.*
+**/.venv
+
+# Private documents
+**/*.pdf
+**/*.docx
+
+# Databases
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+
+# Ingestion and synchronization data
+**/chunks.json
+**/manifest.json
+**/sync_state.json
+ingestion/data/
+data/

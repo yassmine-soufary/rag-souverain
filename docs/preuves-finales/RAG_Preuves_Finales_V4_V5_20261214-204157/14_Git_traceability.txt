@@ -1,0 +1,5 @@
+﻿Stable checkout: 49ef962caadfbb1b0d01fd365b7bd46da21b4c32
+V4/V5 candidate: e8da6e61d7acc06cb2e64b11542bc488d039f31f
+
+Git status:
+## deployment/global-final

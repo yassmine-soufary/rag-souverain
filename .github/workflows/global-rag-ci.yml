@@ -1,0 +1,198 @@
+name: Global CI - RAG Engine
+
+on:
+  push:
+    branches:
+      - feature/global-integration
+      - feature/rag-global-ci-k8s
+  pull_request:
+    branches:
+      - feature/global-integration
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rag-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+      TOKENIZERS_PARALLELISM: "false"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      EMBEDDING_REVISION: "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+      QDRANT_COLLECTION: "documents_test"
+      QDRANT_URL: "http://127.0.0.1:6333"
+      RUN_REAL_QDRANT_RECOVERY: "0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-rag.txt
+
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install RAG dependencies
+        run: |
+          python -m pip install -r requirements-rag.txt
+          python -m pip install pytest
+          python -m pip check
+          python -c "import torch; assert torch.version.cuda is None; print(torch.__version__)"
+
+      - name: Restore embedding model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: rag-e5-${{ runner.os }}-${{ env.EMBEDDING_REVISION }}
+
+      - name: Prepare pinned embedding model
+        env:
+          HF_HUB_OFFLINE: "0"
+          TRANSFORMERS_OFFLINE: "0"
+          EMBEDDING_LOCAL_ONLY: "false"
+        run: |
+          python - <<'PY'
+          import os
+          import time
+          from pathlib import Path
+          from huggingface_hub import snapshot_download
+          from sentence_transformers import SentenceTransformer
+
+          model_id = "intfloat/multilingual-e5-small"
+          revision = os.environ["EMBEDDING_REVISION"]
+
+          for attempt in range(1, 4):
+              try:
+                  model_path = snapshot_download(
+                      repo_id=model_id,
+                      revision=revision,
+                  )
+                  model = SentenceTransformer(
+                      model_path,
+                      device="cpu",
+                      local_files_only=True,
+                  )
+
+                  vectors = model.encode(
+                      ["query: Kubernetes"],
+                      normalize_embeddings=True,
+                  )
+
+                  assert vectors.shape == (1, 384)
+                  assert Path(model_path).is_dir()
+                  break
+
+              except Exception:
+                  if attempt == 3:
+                      raise
+                  time.sleep(attempt * 10)
+
+          with open(
+              os.environ["GITHUB_ENV"],
+              "a",
+              encoding="utf-8",
+          ) as output:
+              output.write(f"EMBEDDING_MODEL={model_path}\n")
+              output.write("EMBEDDING_LOCAL_ONLY=true\n")
+              output.write("HF_HUB_OFFLINE=1\n")
+              output.write("TRANSFORMERS_OFFLINE=1\n")
+
+          print("Pinned E5 model prepared successfully")
+          PY
+
+      - name: Verify offline embedding inference
+        run: |
+          python - <<'PY'
+          import math
+          from rag.embeddings import generate_embeddings
+
+          vectors = generate_embeddings([
+              "Kubernetes manages containers.",
+              "Docker utilise des conteneurs.",
+              "\u0645\u0627 \u0647\u0648 Docker?"
+          ])
+
+          assert len(vectors) == 3
+
+          for vector in vectors:
+              assert len(vector) == 384
+              assert math.isclose(
+                  sum(x * x for x in vector),
+                  1.0,
+                  rel_tol=1e-4,
+                  abs_tol=1e-4,
+              )
+
+          print("Offline multilingual embeddings verified")
+          PY
+
+      - name: Verify synthetic test fixtures
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("tests/fixtures/rag_chunks.json")
+          chunks = json.loads(path.read_text(encoding="utf-8"))
+
+          assert len(chunks) == 12
+          assert len({c["chunk_id"] for c in chunks}) == 12
+          assert len({c["document_id"] for c in chunks}) == 2
+          assert all(c["source"] == "synthetic" for c in chunks)
+          assert any(len(c["pages"]) > 1 for c in chunks)
+
+          print("Synthetic corpus verified")
+          PY
+
+      - name: Run RAG tests
+        run: |
+          python -m pytest tests/ -v -ra --junitxml=rag-test-results.xml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rag-test-results
+          path: rag-test-results.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  rag-docker-build:
+    needs: rag-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build CPU RAG image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: rag/Dockerfile
+          push: false
+          load: true
+          tags: rag-engine:ci
+
+      - name: Validate offline Docker inference
+        run: |
+          docker run --rm --network none rag-engine:ci \
+            python -c "import os, torch; from rag.embeddings import generate_embeddings; assert os.getuid() == 10001; assert torch.version.cuda is None; assert os.environ['HF_HUB_OFFLINE'] == '1'; vectors = generate_embeddings(['Kubernetes manages containers']); assert len(vectors) == 1 and len(vectors[0]) == 384; print('Offline CPU Docker inference verified')"

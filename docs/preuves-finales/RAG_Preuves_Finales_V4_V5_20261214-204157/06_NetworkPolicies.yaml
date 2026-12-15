@@ -1,0 +1,117 @@
+﻿apiVersion: v1
+items:
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{},"name":"restrict-minio-access","namespace":"rag-souverain"},"spec":{"ingress":[{"from":[{"podSelector":{"matchLabels":{"app":"backend"}}},{"podSelector":{"matchLabels":{"app":"rag-ingestion"}}}],"ports":[{"port":9000,"protocol":"TCP"}]}],"podSelector":{"matchLabels":{"app":"minio"}},"policyTypes":["Ingress"]}}
+    creationTimestamp: "2026-12-14T18:18:43Z"
+    generation: 1
+    name: restrict-minio-access
+    namespace: rag-souverain
+    resourceVersion: "4325"
+    uid: 6656fc0a-2a92-4333-8a30-9f4d787563eb
+  spec:
+    ingress:
+    - from:
+      - podSelector:
+          matchLabels:
+            app: backend
+      - podSelector:
+          matchLabels:
+            app: rag-ingestion
+      ports:
+      - port: 9000
+        protocol: TCP
+    podSelector:
+      matchLabels:
+        app: minio
+    policyTypes:
+    - Ingress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{},"name":"restrict-ollama-access","namespace":"rag-souverain"},"spec":{"ingress":[{"from":[{"podSelector":{"matchLabels":{"app":"rag-engine"}}}],"ports":[{"port":11434,"protocol":"TCP"}]}],"podSelector":{"matchLabels":{"app":"ollama"}},"policyTypes":["Ingress"]}}
+    creationTimestamp: "2026-12-14T18:18:43Z"
+    generation: 1
+    name: restrict-ollama-access
+    namespace: rag-souverain
+    resourceVersion: "4328"
+    uid: b48aa302-9837-401d-8459-297f1db245a7
+  spec:
+    ingress:
+    - from:
+      - podSelector:
+          matchLabels:
+            app: rag-engine
+      ports:
+      - port: 11434
+        protocol: TCP
+    podSelector:
+      matchLabels:
+        app: ollama
+    policyTypes:
+    - Ingress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{},"name":"restrict-qdrant-access","namespace":"rag-souverain"},"spec":{"ingress":[{"from":[{"podSelector":{"matchLabels":{"app":"rag-engine"}}}],"ports":[{"port":6333,"protocol":"TCP"},{"port":6334,"protocol":"TCP"}]}],"podSelector":{"matchLabels":{"app":"qdrant"}},"policyTypes":["Ingress"]}}
+    creationTimestamp: "2026-12-14T18:18:43Z"
+    generation: 1
+    name: restrict-qdrant-access
+    namespace: rag-souverain
+    resourceVersion: "4327"
+    uid: 8e507cf0-7cc0-4f42-8d0c-6ea26283c115
+  spec:
+    ingress:
+    - from:
+      - podSelector:
+          matchLabels:
+            app: rag-engine
+      ports:
+      - port: 6333
+        protocol: TCP
+      - port: 6334
+        protocol: TCP
+    podSelector:
+      matchLabels:
+        app: qdrant
+    policyTypes:
+    - Ingress
+- apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    annotations:
+      kubectl.kubernetes.io/last-applied-configuration: |
+        {"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"annotations":{},"name":"restrict-rag-engine-access","namespace":"rag-souverain"},"spec":{"ingress":[{"from":[{"podSelector":{"matchLabels":{"app":"backend"}}},{"podSelector":{"matchLabels":{"app":"rag-ingestion"}}}],"ports":[{"port":8001,"protocol":"TCP"}]}],"podSelector":{"matchLabels":{"app":"rag-engine"}},"policyTypes":["Ingress"]}}
+    creationTimestamp: "2026-12-14T18:18:43Z"
+    generation: 1
+    name: restrict-rag-engine-access
+    namespace: rag-souverain
+    resourceVersion: "4326"
+    uid: a5591b45-fc81-4893-b934-07fbc1e52cc9
+  spec:
+    ingress:
+    - from:
+      - podSelector:
+          matchLabels:
+            app: backend
+      - podSelector:
+          matchLabels:
+            app: rag-ingestion
+      ports:
+      - port: 8001
+        protocol: TCP
+    podSelector:
+      matchLabels:
+        app: rag-engine
+    policyTypes:
+    - Ingress
+kind: List
+metadata:
+  resourceVersion: ""

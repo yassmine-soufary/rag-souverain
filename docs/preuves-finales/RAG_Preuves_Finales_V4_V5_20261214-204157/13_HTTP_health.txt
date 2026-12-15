@@ -1,0 +1,3 @@
+﻿Backend HTTP: 200
+Backend health: {"status":"ok"}
+Frontend HTTP: 200

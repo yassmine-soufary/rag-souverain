@@ -1,0 +1,53 @@
+services:
+
+  backend:
+    environment:
+      RAG_API_URL: ${BACKEND_RAG_URL:-http://rag-engine:8001}
+      RAG_INTERNAL_TOKEN: ${BACKEND_RAG_TOKEN:?Backend token required}
+      DOCUMENT_DELETE_ENABLED: "false"
+
+  ingestion:
+    image: rag-ingestion:2.0
+
+    build:
+      context: ../rag-ingestion-reference/ingestion
+      dockerfile: Dockerfile
+
+    container_name: rag-ingestion
+
+    profiles:
+      - ingestion
+
+    depends_on:
+      - minio
+
+    environment:
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: documents
+
+      EMBEDDING_MODEL: intfloat/multilingual-e5-small
+
+      CHUNK_MAX_TOKENS: "384"
+      CHUNK_OVERLAP_TOKENS: "48"
+      CHUNK_MIN_TOKENS: "32"
+
+      TOKENIZER_LOCAL_ONLY: "true"
+      HF_HUB_OFFLINE: "1"
+
+      INGEST_CHECK_INTERVAL: "30"
+
+      RAG_SYNC_ENABLED: ${RAG_SYNC_ENABLED:-false}
+      RAG_ENGINE_URL: http://rag-engine:8001
+      RAG_INTERNAL_TOKEN: ${INGESTION_RAG_TOKEN:?Ingestion token required}
+      RAG_HTTP_TIMEOUT: "180"
+      RAG_RECONCILE_INTERVAL: "300"
+
+    volumes:
+      - ingestion_data:/app/data/processed
+
+    restart: unless-stopped
+
+volumes:
+  ingestion_data:

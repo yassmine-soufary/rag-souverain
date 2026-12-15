@@ -1,0 +1,266 @@
+
+name: Global CD - GHCR Publishing
+
+on:
+  push:
+    branches:
+      - feature/global-integration
+
+  workflow_run:
+    workflows:
+      - Global CI - RAG Souverain
+      - Global CI - RAG Engine
+    types:
+      - completed
+    branches:
+      - feature/global-integration
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: global-cd-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+
+  verify-ci:
+    name: Verify both CI workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    permissions:
+      contents: read
+      actions: read
+
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      sha: ${{ steps.check.outputs.sha }}
+
+    steps:
+      - name: Verify CI success for the same commit
+        id: check
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branch = "feature/global-integration";
+            const trigger = context.payload.workflow_run;
+
+            const sha = trigger
+              ? trigger.head_sha
+              : context.sha;
+
+            core.setOutput("sha", sha);
+            core.setOutput("ready", "false");
+
+            if (trigger) {
+              if (
+                trigger.head_branch !== branch ||
+                trigger.head_repository?.full_name !== `${owner}/${repo}` ||
+                trigger.event !== "push"
+              ) {
+                core.notice("Unauthorized workflow origin.");
+                return;
+              }
+            } else if (context.ref !== `refs/heads/${branch}`) {
+              core.notice("Publication is restricted to the global branch.");
+              return;
+            }
+
+            if (!/^[a-f0-9]{40}$/.test(sha)) {
+              core.setFailed("Invalid commit SHA.");
+              return;
+            }
+
+            const requiredWorkflows = [
+              "global-ci.yml",
+              "global-rag-ci.yml"
+            ];
+
+            const maxAttempts = 80;
+
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+
+              const branchInfo = await github.rest.repos.getBranch({
+                owner,
+                repo,
+                branch
+              });
+
+              if (branchInfo.data.commit.sha !== sha) {
+                core.notice("Commit is no longer the global branch HEAD.");
+                return;
+              }
+
+              const results = {};
+
+              for (const workflow of requiredWorkflows) {
+
+                const response =
+                  await github.rest.actions.listWorkflowRuns({
+                    owner,
+                    repo,
+                    workflow_id: workflow,
+                    branch,
+                    head_sha: sha,
+                    event: "push",
+                    per_page: 20
+                  });
+
+                const runs = response.data.workflow_runs.filter(
+                  run =>
+                    run.head_sha === sha &&
+                    run.head_branch === branch &&
+                    run.event === "push" &&
+                    run.head_repository?.full_name === `${owner}/${repo}`
+                );
+
+                runs.sort((a, b) => b.id - a.id);
+
+                const latest = runs[0];
+
+                results[workflow] = latest
+                  ? {
+                      status: latest.status,
+                      conclusion: latest.conclusion,
+                      run_id: latest.id
+                    }
+                  : {
+                      status: "not_started",
+                      conclusion: null
+                    };
+              }
+
+              core.info(`Attempt ${attempt}/${maxAttempts}`);
+              core.info(`Commit SHA: ${sha}`);
+              core.info(JSON.stringify(results));
+
+              const allSuccessful = requiredWorkflows.every(
+                workflow =>
+                  results[workflow].status === "completed" &&
+                  results[workflow].conclusion === "success"
+              );
+
+              if (allSuccessful) {
+                core.setOutput("ready", "true");
+                core.notice("Both CI workflows passed for the same SHA.");
+                return;
+              }
+
+              const failed = requiredWorkflows.some(
+                workflow =>
+                  results[workflow].status === "completed" &&
+                  results[workflow].conclusion !== "success"
+              );
+
+              if (failed) {
+                core.setFailed("A required CI workflow did not succeed.");
+                return;
+              }
+
+              if (attempt < maxAttempts) {
+                await new Promise(resolve => setTimeout(resolve, 30000));
+              }
+            }
+
+            core.setFailed("Timed out waiting for both CI workflows.");
+
+
+  publish-images:
+    name: Publish ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    needs:
+      - verify-ci
+
+    if: needs.verify-ci.outputs.ready == 'true'
+
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - image: rag-backend
+            context: .
+            dockerfile: backend/Dockerfile
+
+          - image: rag-frontend
+            context: frontend
+            dockerfile: frontend/Dockerfile
+
+          - image: rag-ingestion
+            context: ingestion
+            dockerfile: ingestion/Dockerfile
+
+          - image: rag-engine
+            context: .
+            dockerfile: rag/Dockerfile
+
+    steps:
+      - name: Checkout validated commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify-ci.outputs.sha }}
+          persist-credentials: false
+
+      - name: Verify checked out commit
+        env:
+          EXPECTED_SHA: ${{ needs.verify-ci.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+
+      - name: Prepare registry namespace
+        id: registry
+        shell: bash
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: metadata
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ steps.registry.outputs.owner }}/${{ matrix.image }}
+          tags: |
+            type=raw,value=sha-${{ needs.verify-ci.outputs.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.verify-ci.outputs.sha }}
+
+      - name: Build and publish image
+        id: publish
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          build-args: ${{ matrix.image == 'rag-frontend' && 'VITE_API_URL=http://127.0.0.1:8200' || '' }}
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+
+      - name: Publication summary
+        env:
+          IMAGE_TAGS: ${{ steps.metadata.outputs.tags }}
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          echo "### Published image" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image: $IMAGE_TAGS" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Digest: $IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"

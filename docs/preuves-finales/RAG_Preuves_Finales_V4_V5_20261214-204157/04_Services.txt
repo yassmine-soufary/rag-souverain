@@ -1,0 +1,7 @@
+﻿NAME         TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)             AGE
+backend      ClusterIP   10.101.91.151    <none>        8000/TCP            178m
+frontend     ClusterIP   10.111.109.238   <none>        80/TCP              178m
+minio        ClusterIP   10.97.241.2      <none>        9000/TCP,9001/TCP   3h8m
+ollama       ClusterIP   10.106.77.6      <none>        11434/TCP           3h8m
+qdrant       ClusterIP   10.99.168.157    <none>        6333/TCP,6334/TCP   3h8m
+rag-engine   ClusterIP   10.96.75.9       <none>        8001/TCP            3h1m

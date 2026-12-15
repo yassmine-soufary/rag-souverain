@@ -1,0 +1,102 @@
+# RAG Souverain - Member 2
+# Isolated CPU deployment
+
+name: rag-m2
+
+services:
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    restart: unless-stopped
+
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+    cpus: 2.0
+    mem_limit: 2g
+
+    networks:
+      - rag-network
+
+  ollama:
+    image: ${OLLAMA_IMAGE:?Set OLLAMA_IMAGE}
+    restart: unless-stopped
+
+    environment:
+      CUDA_VISIBLE_DEVICES: ""
+      OLLAMA_HOST: "0.0.0.0:11434"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+
+    volumes:
+      - ollama_data:/root/.ollama
+
+    cpus: 6.0
+    mem_limit: 6g
+
+    networks:
+      - rag-network
+
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  rag-engine:
+    image: rag-engine:cpu-v1
+
+    build:
+      context: .
+      dockerfile: rag/Dockerfile
+
+    restart: unless-stopped
+
+    depends_on:
+      qdrant:
+        condition: service_started
+      ollama:
+        condition: service_healthy
+
+    environment:
+      RAG_HOST: "0.0.0.0"
+      RAG_PORT: "8001"
+
+      RAG_INGESTION_TOKEN: "${INGESTION_RAG_TOKEN:?Set INGESTION_RAG_TOKEN}"
+      RAG_BACKEND_TOKEN: "${BACKEND_RAG_TOKEN:?Set BACKEND_RAG_TOKEN}"
+
+      QDRANT_URL: "http://qdrant:6333"
+      QDRANT_COLLECTION: "${QDRANT_COLLECTION:-documents_rag_docker_test}"
+      QDRANT_TIMEOUT: "30"
+
+      OLLAMA_BASE_URL: "http://ollama:11434"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-qwen2.5:3b}"
+      OLLAMA_TIMEOUT: "180"
+
+      RAG_STATE_DB: "/app/data/state/revisions.sqlite3"
+
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      EMBEDDING_LOCAL_ONLY: "true"
+
+    ports:
+      - "127.0.0.1:${RAG_PUBLISHED_PORT:-8002}:8001"
+
+    volumes:
+      - rag_state:/app/data/state
+
+    cpus: 2.0
+    mem_limit: 3g
+
+    networks:
+      - rag-network
+
+networks:
+  rag-network:
+    driver: bridge
+
+volumes:
+  qdrant_data:
+  ollama_data:
+  rag_state:

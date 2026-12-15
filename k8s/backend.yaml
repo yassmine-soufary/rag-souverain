@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: permissions-pvc
+  namespace: rag-souverain
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: rag-souverain
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: backend
+
+  template:
+    metadata:
+      labels:
+        app: backend
+
+    spec:
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+
+      containers:
+        - name: backend
+          image: rag-backend:local
+          imagePullPolicy: Never
+
+          ports:
+            - containerPort: 8000
+
+          envFrom:
+            - secretRef:
+                name: backend-secret
+
+          env:
+            - name: MINIO_ENDPOINT
+              value: "minio:9000"
+
+            - name: MINIO_BUCKET
+              value: "documents"
+
+            - name: RAG_API_URL
+              value: "http://rag-engine:8001"
+
+            - name: RAG_TIMEOUT_SECONDS
+              value: "210"
+
+            - name: DOCUMENT_DELETE_ENABLED
+              value: "false"
+
+            - name: PERMISSIONS_DB_PATH
+              value: "/app/data/permissions.sqlite3"
+
+          volumeMounts:
+            - name: permissions-storage
+              mountPath: /app/data
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+
+      volumes:
+        - name: permissions-storage
+          persistentVolumeClaim:
+            claimName: permissions-pvc
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: rag-souverain
+spec:
+  type: ClusterIP
+
+  selector:
+    app: backend
+
+  ports:
+    - port: 8000
+      targetPort: 8000

@@ -1,0 +1,9 @@
+﻿fastapi
+uvicorn[standard]
+python-multipart
+PyJWT
+pwdlib[argon2]
+python-dotenv
+minio==7.2.20
+httpx
+pytest

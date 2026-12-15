@@ -1,0 +1,3 @@
+﻿2026-12-14T20:37:20.829819274Z [OK] added f8cb74b520bc4c9990983db62a0b88c0_TP_Scientific_Papers_to_Dataset.pdf
+2026-12-14T20:37:28.870253920Z [SYNC OK] indexed f8cb74b520bc4c9990983db62a0b88c0_TP_Scientific_Papers_to_Dataset.pdf revision: 1
+2026-12-14T20:38:59.057408280Z [SYNC OK] deleted f8cb74b520bc4c9990983db62a0b88c0_TP_Scientific_Papers_to_Dataset.pdf revision: 2
