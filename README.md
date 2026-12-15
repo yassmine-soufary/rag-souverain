@@ -24,7 +24,7 @@ Le système combine un pipeline d'ingestion automatique, une recherche vectoriel
 |---|---|---|
 | **Hafsa MOTTAKI — M1** | Data & Ingestion / CI/CD | MinIO, extraction PDF/DOCX/TXT, chunking avancé, ingestion incrémentale, synchronisation REST, révisions et tombstones, tests, Docker, Kubernetes M1, CI globale et CD GHCR |
 | **Aya KMAITI — M2** | AI & RAG Engine | Embeddings E5, Qdrant, Ollama, API RAG sécurisée, citations, registre de révisions SQLite, Docker, Kubernetes, CI moteur, benchmarks et Advanced RAG |
-| **Yassmine SOUFARY — M3** | Application & Orchestration | React, FastAPI, JWT, RBAC, permissions documentaires, consultation des sources, historique V4, affichage V5, orchestration et intégration Git globale |
+| **Yassmine SOUFARY — M3** | Full Stack & Orchestration | React, FastAPI, JWT, RBAC, permissions documentaires, consultation des sources, historique V4, affichage V5, conteneurisation Docker,orchestration et intégration Git globale |
 
 ## 3. Architecture globale
 
@@ -309,4 +309,4 @@ Consulter les guides techniques M1, M2 et M3, les manifests `k8s/`, les workflow
 
 Conserver les références stables et les six volumes. Un retour aux anciennes images ne restaure pas automatiquement le schéma SQLite : prévoir une sauvegarde cohérente avant toute migration. Ne pas utiliser `docker compose down -v`, `docker volume prune`, `kubectl delete pvc` ni un force-push pour actualiser la documentation ou la livraison. Ne pas redéployer le cluster uniquement pour modifier ce README.
 
-Le dépôt et les packages privés doivent être accessibles à l'enseignant ou aux personnes autorisées à reproduire le projet.
+
