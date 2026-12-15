@@ -1,4 +1,4 @@
-# RAG Souverain — Projet 5
+# RAG Souverain 
 
 **Cloud Computing et Déploiement des Modèles IA · Université Mundiapolis · Équipe 3**
 
